@@ -1,8 +1,7 @@
 # DocCrypt — projektni kostur
 
-DocCrypt je početni kostur Python aplikacije za sigurno slanje dokumenata
-hibridnom enkripcijom, digitalnim potpisom i benchmarkingom. Funkcije u ovom
-projektu namjerno nemaju implementacionu logiku. Cilj je izraditi pokretljivu
+DocCrypt je aplikacija za sigurno slanje dokumenata
+hibridnom enkripcijom, digitalnim potpisom i benchmarkingom. Cilj je izraditi pokretljivu
 aplikaciju koja demonstrira cijeli tok šifrovanja, slanja/pakovanja,
 dešifrovanja i provjere potpisa, te benchmarking i prikaz dobijenih rezultata.
 
