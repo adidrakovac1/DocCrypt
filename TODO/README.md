@@ -63,17 +63,36 @@ ali tijela funkcija još nemaju implementacionu logiku.
 
 ## 2. Fajlovi i serijalizacija
 
-- [ ] Implementirati čitanje i pisanje dokumenta u
+- [x] Implementirati čitanje i pisanje dokumenta u
   `src/doccrypt/files/manager.py`.
-- [ ] Implementirati zapis i učitavanje paketa; koristiti atomarno zapisivanje
+- [x] Implementirati zapis i učitavanje paketa; koristiti atomarno zapisivanje
   gdje je primjereno i ne prepisivati fajlove bez jasnog ponašanja/odobrenja.
-- [ ] Implementirati `package_to_dict` / `package_from_dict` u
+- [x] Implementirati `package_to_dict` / `package_from_dict` u
   `src/doccrypt/files/serialization.py`, uključujući Base64 kodiranje binarnih
   polja, validaciju tipova/polja i provjeru verzije.
-- [ ] Utvrditi transportni format i metapodatke algoritama tako da format bude
+- [x] Utvrditi transportni format i metapodatke algoritama tako da format bude
   verzionisan i odbija nepoznate algoritme, a ne da ih tiho pretpostavlja.
-- [ ] Osigurati da greške pri čitanju, pisanju i dekodiranju budu prijavljene
+- [x] Osigurati da greške pri čitanju, pisanju i dekodiranju budu prijavljene
   pozivaocu; ne vraćati uspješan rezultat za neispravne podatke.
+
+> [!NOTE]
+> **Rezime — fajlovi i serijalizacija** (`src/doccrypt/files/`)
+>
+> - **`serialization.py`**: paket se pretvara u JSON objekat sa poljima
+>   `format`, `version`, `algorithms` i Base64 binarnim poljima. Učitavanje je
+>   strogo: odbijaju se nedostajuća ili nepoznata polja, drugi format, druga
+>   verzija, nepoznati algoritmi, neispravan Base64 i pogrešna dužina
+>   nonce-a/taga.
+> - **`manager.py`**: svaki upis je atomaran (privremeni fajl, `fsync`, pa
+>   premještanje), pa neuspio upis ne ostavlja polovičan fajl. Postojeći fajl
+>   se ne prepisuje bez `overwrite=True` (inače `FileExistsError`). Novi
+>   fajlovi dobijaju dozvole `0600`. `load_package` odbija fajlove veće od
+>   256 MiB, neispravan UTF-8/JSON i duplirane ključeve.
+> - Greške: I/O problemi su `OSError`, a neispravni podaci
+>   `MalformedPackageError` / `UnsupportedVersionError` (oba su `ValueError`).
+> - **Testovi**: `test_serialization.py`, `test_files.py` i
+>   `test_integration.py` (slanje/prijem preko fajlova; izmijenjen paket nikad
+>   ne proizvodi izlazni dokument).
 
 ## 3. Benchmarking i izvještaji
 
@@ -101,13 +120,13 @@ ali tijela funkcija još nemaju implementacionu logiku.
   potpis i pogrešan javni ključ.
 - [x] Testirati hibridni tok: prazan i običan dokument, pogrešan primalac,
   izmijenjen ciphertext/tag/potpis, nevažeći nonce i nepodržana verzija.
-- [ ] Testirati serijalizaciju round-tripom i slučajevima neispravnog JSON-a,
+- [x] Testirati serijalizaciju round-tripom i slučajevima neispravnog JSON-a,
   Base64-a, nedostajućih polja i pogrešnih tipova.
-- [ ] Testirati upravljanje fajlovima, uključujući nepostojeće putanje i greške
+- [x] Testirati upravljanje fajlovima, uključujući nepostojeće putanje i greške
   upisa.
 - [ ] Testirati da benchmark bilježi sva očekivana imena faza i da izvještaji
   rade s više veličina ulaznih dokumenata.
-- [ ] Dodati integracijski test slanja/prijema koji potvrđuje da neispravan paket
+- [x] Dodati integracijski test slanja/prijema koji potvrđuje da neispravan paket
   nikad ne proizvodi izlazni dokument.
 - [ ] Pokrenuti testove i statičke provjere na podržanoj Python verziji; utvrditi
   konkretne razvojne zavisnosti/komande u `pyproject.toml`.

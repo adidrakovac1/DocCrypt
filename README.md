@@ -10,7 +10,7 @@ dešifrovanja i provjere potpisa, te benchmarking i prikaz dobijenih rezultata.
 | Dio | Stanje |
 | --- | --- |
 | Kriptografija (`crypto/`) | ✅ Implementirano i testirano |
-| Fajlovi i serijalizacija (`files/`) | ⏳ Samo interfejsi |
+| Fajlovi i serijalizacija (`files/`) | ✅ Implementirano i testirano |
 | Benchmark i izvještaji (`benchmark/`, `reports/`) | ⏳ Samo interfejsi |
 | Aplikacija (CLI/GUI) | ⏳ Nije započeto |
 
@@ -124,7 +124,7 @@ Sa aktiviranim virtualnim okruženjem pokreni testove:
 pytest
 ```
 
-Očekivani ishod je da svi testovi prođu (trenutno 97). Virtualno okruženje se
+Očekivani ishod je da svi testovi prođu (trenutno 217). Virtualno okruženje se
 gasi komandom `deactivate`, a pri svakom novom terminalu ponovo se aktivira
 (`source .venv/bin/activate` na macOS/Linuxu, `.venv\Scripts\Activate.ps1` na
 Windowsu).
@@ -192,7 +192,10 @@ doccrypt/
     ├── conftest.py            # zajednički ključevi i dokumenti za testove
     ├── test_keys.py
     ├── test_signatures.py
-    └── test_hybrid.py
+    ├── test_hybrid.py
+    ├── test_serialization.py
+    ├── test_files.py
+    └── test_integration.py
 ```
 
 ## Kriptografski profil
@@ -266,10 +269,16 @@ tag, da napadač ne može saznati koja provjera je pala.
 
 ### `files`
 
-`manager.py` pruža operacije za čitanje/pisanje dokumenta i čuvanje/učitavanje
-paketa. `serialization.py` definiše pretvaranje paketa u/iz JSON objekta;
-binarnu vrijednost treba kodirati Base64-om, a fajlovi pisati atomarno gdje je
-to potrebno.
+- `read_document(path)` / `write_document(path, contents, overwrite=False)`
+  čitaju i pišu dokument kao bajtove.
+- `save_package(path, package, overwrite=False)` / `load_package(path)` čuvaju
+  i učitavaju paket kao JSON.
+- Svaki upis je atomaran (privremeni fajl pa premještanje), postojeći fajl se
+  ne prepisuje bez `overwrite=True`, a novi fajlovi dobijaju dozvole `0600`.
+- `serialization.py` pretvara paket u/iz JSON objekta sa poljima `format`,
+  `version`, `algorithms` i Base64 binarnim poljima. Nepoznata polja,
+  algoritmi i verzije se odbijaju (`MalformedPackageError`,
+  `UnsupportedVersionError`).
 
 ### `benchmark` i `reports`
 
@@ -291,6 +300,12 @@ virtualnim okruženjem):
 - `test_hybrid.py`: round-trip za prazan, mali i veći dokument, pogrešan
   primalac, lažni pošiljalac, izmjena svakog polja paketa, nepodržana verzija
   i pogrešne dužine ili tipovi polja.
+- `test_serialization.py`: round-trip, neispravan JSON/Base64, nedostajuća i
+  nepoznata polja, pogrešni tipovi, nepoznati algoritmi i verzije.
+- `test_files.py`: čitanje/pisanje, odbijanje prepisivanja, atomarnost i
+  greške upisa.
+- `test_integration.py`: slanje i prijem preko fajlova; izmijenjen paket nikad
+  ne proizvodi izlazni dokument.
 
 ## Tok podataka
 
