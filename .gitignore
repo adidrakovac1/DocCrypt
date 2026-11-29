@@ -7,3 +7,4 @@ demo-out/
 build/
 *.so
 *.pyd
+*.pptx
