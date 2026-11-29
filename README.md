@@ -10,7 +10,7 @@ dešifrovanja i provjere potpisa, te benchmarking i prikaz dobijenih rezultata.
 | Dio | Stanje |
 | --- | --- |
 | Kriptografija (`crypto/`) | ✅ Vlastita implementacija (čisti Python, bez kripto biblioteka), testirano |
-| Ubrzanje (`crypto/primitives/_pool.py`) | ✅ Paralelni AES-GCM i traženje prostih brojeva na svim jezgrima |
+| Ubrzanje (`crypto/primitives/`) | ✅ Tri verzije: osnovna, bitsliced + paralelno, vlastiti C kod |
 | Fajlovi i serijalizacija (`files/`) | ✅ Implementirano i testirano |
 | Demo u terminalu (`demo.py`, `doccrypt-demo`) | ✅ Simulacija slanja/prijema, napadi, mjerenje, izvještaj |
 | Benchmark i izvještaji (`benchmark/`, `reports/`) | ⏳ Samo interfejsi |
@@ -26,7 +26,16 @@ Detaljan spisak preostalog posla je u [`TODO/README.md`](TODO/README.md).
 - **Git** za kloniranje repozitorija.
 - Python paketi `matplotlib` i `seaborn`, a za testove `pytest` i
   `cryptography`. Instaliraju se automatski kroz `pip`, kako je opisano ispod.
-  Za sve tri platforme postoje gotovi paketi, pa kompajler nije potreban.
+- **C kompajler (opcionalno)** za najbržu, C verziju kriptografije. Bez njega
+  instalacija i dalje uspije (uz upozorenje), a projekat koristi čisti Python:
+  - macOS: `xcode-select --install`
+  - Debian/Ubuntu: `sudo apt install build-essential python3-dev`
+    (Fedora: `sudo dnf install gcc python3-devel`)
+  - Windows: [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+    (radno okruženje „Desktop development with C++”)
+
+  Provjera koja je verzija aktivna:
+  `python -c "from doccrypt.crypto.primitives import backend; print(backend.current())"`
 
 Sama aplikacija ne koristi nijednu kripto biblioteku. `cryptography` je samo
 dev zavisnost, koju testovi koriste kao referencu za poređenje ispravnosti i
@@ -130,7 +139,7 @@ Sa aktiviranim virtualnim okruženjem pokreni testove:
 pytest
 ```
 
-Očekivani ishod je da svi testovi prođu (trenutno 325). Virtualno okruženje se
+Očekivani ishod je da svi testovi prođu (trenutno 394). Virtualno okruženje se
 gasi komandom `deactivate`, a pri svakom novom terminalu ponovo se aktivira
 (`source .venv/bin/activate` na macOS/Linuxu, `.venv\Scripts\Activate.ps1` na
 Windowsu).
@@ -195,6 +204,7 @@ same_key = load_key_pem(pem, "private", password=b"jaka-lozinka")
 ```text
 doccrypt/
 ├── pyproject.toml             # zavisnosti, komanda doccrypt-demo, pytest
+├── setup.py                   # opcionalna C ekstenzija (_cfast)
 ├── README.md
 ├── .gitignore                 # .venv, demo-out/, *.egg-info, keš
 ├── TODO/
@@ -214,6 +224,8 @@ doccrypt/
 │       │       ├── __init__.py
 │       │       ├── aes.py     # AES-128/192/256 (FIPS 197), CTR keystream, CBC
 │       │       ├── bitslice.py # bitsliced AES-CTR (Boyar-Peralta S-box), ~14× brži
+│       │       ├── _cfast.c   # vlastiti C kod: AES-GCM, Montgomery modexp
+│       │       ├── backend.py # izbor verzije: python / bitsliced / c
 │       │       ├── gcm.py     # AES-GCM (NIST SP 800-38D), paralelno po dijelovima
 │       │       ├── rsa.py     # prosti brojevi (paralelno), RSA, OAEP, PSS (RFC 8017)
 │       │       ├── asn1.py    # DER enkoder/dekoder
@@ -262,9 +274,37 @@ biblioteke.
 > [!WARNING]
 > Implementacija je pisana radi razumijevanja i ispravnosti, ne radi otpornosti
 > na side-channel napade: Python aritmetika i pretrage tabela nisu
-> konstantnog vremena. Uz to je čisti Python sporiji od OpenSSL-a (cijela
-> kriptografija za 1 MiB ~18× sporija). Za produkciju koristiti provjerenu
-> biblioteku.
+> konstantnog vremena (ni C verzija nije pisana konstantnog vremena). Za
+> produkciju koristiti provjerenu biblioteku.
+
+### Tri verzije implementacije
+
+Ista kriptografija postoji u tri verzije, koje daju bajt-identične rezultate i
+razlikuju se samo po brzini. Bira se varijablom okruženja `DOCCRYPT_BACKEND`,
+opcijom `doccrypt-demo --backend ...` ili u kodu sa
+`backend.use("...")`. Podrazumijevana je `c` ako je ekstenzija izgrađena,
+inače `bitsliced`.
+
+| Verzija | Šta je |
+| --- | --- |
+| `python` (osnovna) | Prvobitna verzija: AES sa T-tabelama blok po blok, sve u jednom procesu |
+| `bitsliced` | Čisti Python: bitsliced AES-CTR, paralelni AES-GCM i traženje prostih brojeva, potpis uporedo sa enkripcijom |
+| `c` | Vlastiti C kod (`_cfast.c`) za AES-GCM i modularno stepenovanje (Montgomery, CIOS) za RSA i Miller-Rabin; CRT polovine u dvije niti |
+
+Mjereno za 1 MiB i RSA-3072 na 10 jezgara (`python tests/speed_comparison.py`):
+
+| Operacija | Osnovna | Bitsliced | C | Biblioteka (OpenSSL) |
+| --- | --- | --- | --- | --- |
+| Generisanje RSA ključa | ~2,7–3,8 s | ~0,6–0,8 s | ~0,15 s | ~0,12–0,3 s |
+| AES-256-GCM enkripcija | ~1270 ms | ~35 ms | ~6,3 ms | ~0,22 ms |
+| RSA-OAEP odmotavanje | ~32 ms | ~32 ms | ~4,5 ms | ~1,8 ms |
+| RSA-PSS potpis | ~32 ms | ~32 ms | ~5,2 ms | ~2,5 ms |
+| Hibridna enkripcija | ~1310 ms | ~37 ms | ~12 ms | ~2,8 ms |
+| Hibridna dekripcija | ~1320 ms | ~66 ms | ~12 ms | ~3,5 ms |
+
+C verzija je ~110× brža od osnovne, a cijela kriptografija je ~4× sporija od
+OpenSSL-a (RSA ~2,5×). OpenSSL za AES koristi posebne instrukcije procesora
+(AES-NI / ARMv8 Crypto), a mi namjerno računamo algoritam sami.
 
 **Bitsliced AES.** U counter modu AES ne računa blok po blok, nego sve blokove
 odjednom: stanje svih blokova se čuva kao 128 "bit-ravni" (Python cijeli broj
@@ -280,16 +320,17 @@ preko stepena `H`), a prosti brojevi za RSA ključ se traže istovremeno na svim
 jezgrima. Potpis se pri enkripciji računa u radnom procesu istovremeno sa
 AES-GCM-om. Rezultat je bajt-identičan radu u jednom procesu.
 
-Ukupno, za 1 MiB i RSA-3072 na 10 jezgara:
+Napredak čisto-Python verzije, za 1 MiB i RSA-3072 na 10 jezgara:
 
-| | Početna vlastita impl. | Sada | Biblioteka (OpenSSL) |
+| | Početna vlastita impl. | Bitsliced | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- |
 | AES-256-GCM, 1 proces | ~1300 ms | ~185 ms | ~0,23 ms |
 | AES-256-GCM, paralelno | — | ~33 ms | — |
 | Hibridna enkripcija | ~1530 ms | ~45–60 ms | ~2,8 ms |
 | Hibridna dekripcija | ~1550 ms | ~65–75 ms | ~3,5 ms |
-| RSA-3072 ključ (medijana) | ~2,4 s | ~0,7 s | ~0,15–0,3 s | Koristi se samo standardni
-`concurrent.futures`; `DOCCRYPT_WORKERS=1` isključuje paralelni rad, a drugi
+| RSA-3072 ključ (medijana) | ~2,4 s | ~0,7 s | ~0,15–0,3 s |
+
+Koristi se samo standardni `concurrent.futures`; `DOCCRYPT_WORKERS=1` isključuje paralelni rad, a drugi
 broj ograničava broj procesa.
 
 - RSA ključevi su podrazumijevano 3072 bita. Ključevi manji od 2048 bita se
@@ -332,6 +373,9 @@ interno):
   u radnom procesu (koristi se za potpis).
 - `bitslice.ctr_keystream(...)` — bitsliced AES-CTR; `AES.ctr_keystream` ga
   sam koristi od 128 blokova naviše.
+- `backend` — `current()`, `available()`, `use(name)` (izbor verzije
+  `python` / `bitsliced` / `c`), `powmod(...)`; C funkcije su u `_cfast`
+  (`gcm`, `modexp`).
 - `rsa.generate_private_key(bits)`, `oaep_encrypt` / `oaep_decrypt`,
   `pss_sign` / `pss_verify`, `is_probable_prime`, `generate_prime`.
 - `asn1`, `pem` — DER i PEM za formate ključeva.

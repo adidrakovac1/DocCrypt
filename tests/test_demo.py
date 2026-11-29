@@ -43,7 +43,15 @@ def test_demo_compares_with_library(tmp_path, capsys):
     assert _run(tmp_path) == 0
     out = capsys.readouterr().out
     assert "Biblioteka dešifruje i provjerava paket naše implementacije" in out
-    assert "Biblioteka" in out and "Odnos" in out
+    assert "Biblioteka" in out and "Ubrzanje vs. osnovna" in out
+    assert "Osnovna" in out and "Bitsliced" in out
     text = next((tmp_path / "results").glob("rezultat-*.txt")).read_text("utf-8")
     assert "Biblioteka dešifruje i provjerava naš paket: DA" in text
     assert "Enkripcija" in text and " ms " in text
+
+
+def test_demo_runs_with_each_backend(tmp_path):
+    from doccrypt.crypto.primitives import backend
+
+    for name in backend.available():
+        assert _run(tmp_path / name, "--backend", name, "--no-compare", "--no-report") == 0

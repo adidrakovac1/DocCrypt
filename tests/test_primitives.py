@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from doccrypt.crypto.primitives import asn1, pem
+from doccrypt.crypto.primitives import asn1, backend, pem
 from doccrypt.crypto.primitives.aes import AES, SBOX, cbc_decrypt, cbc_encrypt
 from doccrypt.crypto.primitives.gcm import AuthenticationError, gcm_decrypt, gcm_encrypt
 from doccrypt.crypto.primitives.rsa import (
@@ -128,17 +128,19 @@ def test_gcm_detects_any_change(what):
 def test_gcm_parallel_matches_single_process(size, workers):
     key, nonce, aad = os.urandom(32), os.urandom(12), b"aad"
     data = os.urandom(size)
-    single = gcm_encrypt(key, nonce, data, aad, workers=1)
-    assert gcm_encrypt(key, nonce, data, aad, workers=workers) == single
-    assert gcm_decrypt(key, nonce, *single, aad, workers=workers) == data
+    with backend.use("bitsliced"):
+        single = gcm_encrypt(key, nonce, data, aad, workers=1)
+        assert gcm_encrypt(key, nonce, data, aad, workers=workers) == single
+        assert gcm_decrypt(key, nonce, *single, aad, workers=workers) == data
 
 
 def test_gcm_parallel_rejects_tampering():
     key, nonce = os.urandom(32), os.urandom(12)
-    ciphertext, tag = gcm_encrypt(key, nonce, os.urandom(300_000), workers=4)
-    tampered = ciphertext[:150_000] + bytes([ciphertext[150_000] ^ 1]) + ciphertext[150_001:]
-    with pytest.raises(AuthenticationError):
-        gcm_decrypt(key, nonce, tampered, tag, workers=4)
+    with backend.use("bitsliced"):
+        ciphertext, tag = gcm_encrypt(key, nonce, os.urandom(300_000), workers=4)
+        tampered = ciphertext[:150_000] + bytes([ciphertext[150_000] ^ 1]) + ciphertext[150_001:]
+        with pytest.raises(AuthenticationError):
+            gcm_decrypt(key, nonce, tampered, tag, workers=4)
 
 
 def test_gcm_workers_env_variable(monkeypatch):
@@ -317,6 +319,7 @@ def test_gcm_encrypt_overlapped_returns_side_result(size):
     from doccrypt.crypto.primitives.gcm import gcm_encrypt_overlapped
 
     key, nonce, data = os.urandom(32), os.urandom(12), os.urandom(size)
-    ciphertext, tag, side = gcm_encrypt_overlapped(key, nonce, data, b"aad", pow, 3, 5, 7)
-    assert side == pow(3, 5, 7)
-    assert (ciphertext, tag) == gcm_encrypt(key, nonce, data, b"aad", workers=1)
+    with backend.use("bitsliced"):
+        ciphertext, tag, side = gcm_encrypt_overlapped(key, nonce, data, b"aad", pow, 3, 5, 7)
+        assert side == pow(3, 5, 7)
+        assert (ciphertext, tag) == gcm_encrypt(key, nonce, data, b"aad", workers=1)

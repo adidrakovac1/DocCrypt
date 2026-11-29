@@ -11,9 +11,11 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-from doccrypt.crypto.primitives import _pool
+from doccrypt.crypto.primitives import _pool, backend
+from doccrypt.crypto.primitives.backend import powmod
 
 HASH_LEN = 32  # SHA-256
 PSS_SALT_LEN = HASH_LEN
@@ -81,7 +83,7 @@ _SMALL_PRIMES = _small_primes(20000)
 _SMALL_PRIMES_PRODUCT = math.prod(_SMALL_PRIMES)
 
 
-def is_probable_prime(n: int, rounds: int = 40) -> bool:
+def is_probable_prime(n: int, rounds: int = 40, backend_name: str | None = None) -> bool:
     """Trial division by small primes, then Miller-Rabin with random bases."""
     if n < 2:
         return False
@@ -95,7 +97,7 @@ def is_probable_prime(n: int, rounds: int = 40) -> bool:
         s += 1
     for _ in range(rounds):
         a = 2 + _random_below(n - 3)
-        x = pow(a, d, n)
+        x = powmod(a, d, n, backend_name)
         if x in (1, n - 1):
             continue
         for _ in range(s - 1):
@@ -147,7 +149,7 @@ def generate_prime(bits: int, e: int = PUBLIC_EXPONENT) -> int:
 _PRIME_BATCH = 200
 
 
-def _prime_batch(bits: int, e: int, tries: int) -> list[int]:
+def _prime_batch(bits: int, e: int, tries: int, backend_name: str | None = None) -> list[int]:
     """Test ``tries`` random candidates; return every prime found."""
     top = 0b11 << (bits - 2)
     nbytes = (bits + 7) // 8
@@ -157,7 +159,7 @@ def _prime_batch(bits: int, e: int, tries: int) -> list[int]:
         candidate = (int.from_bytes(os.urandom(nbytes), "big") >> (8 * nbytes - bits)) | top | 1
         if (math.gcd(candidate, _SMALL_PRIMES_PRODUCT) == 1
                 and math.gcd(e, candidate - 1) == 1
-                and is_probable_prime(candidate, rounds)):
+                and is_probable_prime(candidate, rounds, backend_name)):
             found.append(candidate)
     return found
 
@@ -170,11 +172,14 @@ def _generate_primes(bits: int, count: int, e: int) -> list[int]:
     """
     primes: list[int] = []
     workers = _pool.max_workers()
+    name = backend.current()
     while len(primes) < count:
         batches = None
-        if bits >= 512 and _pool.is_available():
+        # The original "python" backend searches in one process.
+        if bits >= 512 and name != "python" and _pool.is_available():
             batches = _pool.run_parallel(
-                _prime_batch, [bits] * workers, [e] * workers, [_PRIME_BATCH] * workers
+                _prime_batch, [bits] * workers, [e] * workers,
+                [_PRIME_BATCH] * workers, [name] * workers,
             )
         if batches is None:  # single process
             primes.append(generate_prime(bits, e))
@@ -241,6 +246,16 @@ def check_public_key(key: RSAPublicKey) -> None:
 # --- Raw RSA ---------------------------------------------------------------------
 
 
+_crt_executor: ThreadPoolExecutor | None = None
+
+
+def _crt_thread() -> ThreadPoolExecutor:
+    global _crt_executor
+    if _crt_executor is None:
+        _crt_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="doccrypt-crt")
+    return _crt_executor
+
+
 def _private_op(key: RSAPrivateKey, c: int) -> int:
     """m = c^d mod n using CRT, blinding and a public-exponent check."""
     n = key.n
@@ -250,12 +265,19 @@ def _private_op(key: RSAPrivateKey, c: int) -> int:
         r = 2 + _random_below(n - 3)
         if math.gcd(r, n) == 1:
             break
-    blinded = (c * pow(r, key.e, n)) % n
-    m1 = pow(blinded, key.dp, key.p)
-    m2 = pow(blinded, key.dq, key.q)
+    blinded = (c * powmod(r, key.e, n)) % n
+    if backend.current() == "c":
+        # The C modexp releases the GIL, so the two CRT halves can run in two
+        # threads at the same time.
+        pending = _crt_thread().submit(backend.c_powmod, blinded, key.dp, key.p)
+        m2 = backend.c_powmod(blinded, key.dq, key.q)
+        m1 = pending.result()
+    else:
+        m1 = pow(blinded, key.dp, key.p)
+        m2 = pow(blinded, key.dq, key.q)
     h = (key.qinv * (m1 - m2)) % key.p
     m = ((m2 + h * key.q) * pow(r, -1, n)) % n
-    if pow(m, key.e, n) != c:
+    if powmod(m, key.e, n) != c:
         raise ValueError("RSA private operation failed verification")
     return m
 
@@ -292,7 +314,7 @@ def oaep_encrypt(key: RSAPublicKey, message: bytes, label: bytes = b"") -> bytes
     masked_db = _xor(db, mgf1(seed, k - HASH_LEN - 1))
     masked_seed = _xor(seed, mgf1(masked_db, HASH_LEN))
     em = b"\x00" + masked_seed + masked_db
-    c = pow(int.from_bytes(em, "big"), key.e, key.n)
+    c = powmod(int.from_bytes(em, "big"), key.e, key.n)
     return c.to_bytes(k, "big")
 
 
@@ -355,7 +377,7 @@ def pss_verify(key: RSAPublicKey, message: bytes, signature: bytes) -> bool:
     s = int.from_bytes(signature, "big")
     if s >= key.n:
         return False
-    m = pow(s, key.e, key.n)
+    m = powmod(s, key.e, key.n)
     em_bits = key.n.bit_length() - 1
     em_len = (em_bits + 7) // 8
     if m.bit_length() > em_bits or em_len < HASH_LEN + PSS_SALT_LEN + 2:

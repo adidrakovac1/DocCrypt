@@ -3,9 +3,9 @@
 Ovaj spisak prati razliku između projektnog kostura i funkcionalne, testirane
 aplikacije.
 
-**Trenutno stanje:** kriptografija (vlastita implementacija u čistom Pythonu,
-sa paralelnim ubrzanjem), fajlovi i serijalizacija, te demo u terminalu su
-implementirani i testirani (325 testova). Benchmark modul, izvještaji i puna
+**Trenutno stanje:** kriptografija (vlastita implementacija u tri verzije:
+osnovna, bitsliced + paralelno i vlastiti C kod), fajlovi i serijalizacija, te
+demo u terminalu su implementirani i testirani (394 testa). Benchmark modul, izvještaji i puna
 aplikacija (CLI/GUI) još nisu urađeni.
 
 ## 1. Kriptografija
@@ -32,6 +32,11 @@ aplikacija (CLI/GUI) još nisu urađeni.
 - [x] Ubrzati vlastitu implementaciju: bitsliced AES-CTR (Boyar–Peralta
   S-box, ~14× brži u jednom procesu), paralelni AES-GCM po dijelovima,
   potpis istovremeno sa enkripcijom i paralelno traženje prostih brojeva.
+- [x] Dodati treću, najbržu verziju: vlastiti C kod (`_cfast.c`) za AES-GCM i
+  Montgomery modularno stepenovanje, uz izbor verzije (`backend.py`,
+  `DOCCRYPT_BACKEND`) i poređenje sve tri verzije u demu i u
+  `tests/speed_comparison.py`. Bez C kompajlera projekat sam koristi čisti
+  Python.
 - [x] Razmotriti vezivanje metapodataka paketa kao AES-GCM associated data kako
   bi se i oni kriptografski autentikovali.
 
@@ -89,8 +94,13 @@ aplikacija (CLI/GUI) još nisu urađeni.
 > - Rezultat za 1 MiB (10 jezgara): AES-GCM ~1300 ms → ~33 ms, hibridna
 >   enkripcija/dekripcija ~1,5 s → ~45–75 ms, RSA-3072 ključ ~2,4 s → ~0,7 s.
 >   Naša kriptografija je sada ~18× sporija od OpenSSL-a (bila ~500×).
-> - Probano i odbačeno: paralelni CRT za RSA (spora "efficiency" jezgra ne
->   daju dobitak) i potpis u pozadinskoj niti (`pow` drži GIL).
+> - Probano i odbačeno: paralelni CRT za RSA preko procesa (spora
+>   "efficiency" jezgra ne daju dobitak) i potpis u pozadinskoj niti (`pow`
+>   drži GIL).
+> - **C verzija** (`_cfast.c`, opcionalna, gradi se kroz `setup.py`): AES-GCM
+>   i Montgomery modexp u C-u, oslobađaju GIL, pa se CRT polovine računaju u
+>   dvije niti. 1 MiB: hibridna enkripcija/dekripcija ~12 ms, RSA-3072 ključ
+>   ~0,15 s — ~110× brže od osnovne verzije, ~4× sporije od OpenSSL-a.
 
 ## 2. Fajlovi i serijalizacija
 

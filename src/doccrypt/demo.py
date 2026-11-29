@@ -39,6 +39,7 @@ from doccrypt.crypto import (
     load_key_pem,
 )
 from doccrypt.crypto.hybrid import _associated_data
+from doccrypt.crypto.primitives import backend as crypto_backend
 from doccrypt.crypto.models import PACKAGE_VERSION, EncryptedPackage
 from doccrypt.files import load_package, read_document, save_package, write_document
 from doccrypt.files.serialization import ALGORITHMS
@@ -159,17 +160,62 @@ def reference_comparison(
     }
 
 
-def timing_rows(timings: dict[str, float], reference: dict[str, object] | None) -> list[str]:
-    """Table rows: our time, the library's time and how many times slower we are."""
-    rows = [f"{'Faza':<30} {'Naša':>11} {'Biblioteka':>12} {'Odnos':>8}"]
-    for label, ours in timings.items():
-        ref = reference.get(label) if reference else None
-        if isinstance(ref, float):
-            ratio = f"{ours / ref:7.0f}×" if ref > 0 else "      —"
-            rows.append(f"{label:<30} {ours:8.2f} ms {ref:9.3f} ms {ratio}")
-        else:
-            rows.append(f"{label:<30} {ours:8.2f} ms {'—':>12} {'':>8}")
+CRYPTO_PHASES = ("Enkripcija", "Dekripcija", "Kriptografija ukupno")
+VERSION_LABELS = {"python": "Osnovna", "bitsliced": "Bitsliced", "c": "C"}
+
+
+def compare_backends(
+    document: bytes, sender_priv, recipient_priv
+) -> dict[str, dict[str, float]]:
+    """Encrypt and decrypt the same document with every available backend.
+
+    Each version must round-trip the document; the times are measured on the
+    same keys and data so they can be compared directly.
+    """
+    sender_pub, recipient_pub = sender_priv.public_key(), recipient_priv.public_key()
+    results: dict[str, dict[str, float]] = {}
+    for name in crypto_backend.available():
+        with crypto_backend.use(name):
+            if name != "python":  # warm-up (the python version is too slow to repeat)
+                encrypt_document_hybrid(document[:4096], recipient_pub, sender_priv)
+            package, enc_ms = timed(
+                lambda: encrypt_document_hybrid(document, recipient_pub, sender_priv)
+            )
+            plain, dec_ms = timed(
+                lambda: decrypt_document_hybrid(package, recipient_priv, sender_pub)
+            )
+        if plain != document:
+            raise AssertionError(f"backend {name} did not round-trip the document")
+        results[name] = {"Enkripcija": enc_ms, "Dekripcija": dec_ms,
+                         "Kriptografija ukupno": enc_ms + dec_ms}
+    return results
+
+
+def comparison_rows(
+    versions: dict[str, dict[str, float]], reference: dict[str, object] | None
+) -> list[str]:
+    """Table: one column per version of our implementation, plus the library."""
+    names = list(versions)
+    header = f"{'Faza':<22}" + "".join(f"{VERSION_LABELS[n]:>13}" for n in names)
+    header += f"{'Biblioteka':>13}" if reference else ""
+    rows = [header]
+    for phase in CRYPTO_PHASES:
+        row = f"{phase:<22}" + "".join(f"{versions[n][phase]:10.2f} ms" for n in names)
+        if reference:
+            row += f"{reference[phase]:10.3f} ms"
+        rows.append(row)
+    if len(names) > 1 and "python" in versions:
+        base = versions["python"]["Kriptografija ukupno"]
+        row = f"{'Ubrzanje vs. osnovna':<22}" + "".join(
+            f"{base / versions[n]['Kriptografija ukupno']:12.1f}×" for n in names)
+        if reference:
+            row += f"{base / reference['Kriptografija ukupno']:12.0f}×"
+        rows.append(row)
     return rows
+
+
+def flow_rows(timings: dict[str, float]) -> list[str]:
+    return [f"{label:<30} {value:9.2f} ms" for label, value in timings.items()]
 
 
 def write_report(
@@ -182,6 +228,8 @@ def write_report(
     attacks: list[tuple[str, str]],
     all_rejected: bool,
     reference: dict[str, object] | None = None,
+    versions: dict[str, dict[str, float]] | None = None,
+    backend_name: str = "c",
 ) -> Path:
     """Write one run's results as a new text file and return its path."""
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -199,12 +247,20 @@ def write_report(
         f"  Razmjena ključa:     {ALGORITHMS['key_wrap']} (RSA-{key_size})",
         f"  Digitalni potpis:    {ALGORITHMS['signature']} (RSA-{key_size})",
         "  Format paketa:       JSON + Base64, verzija 1",
-        "  Implementacija:      vlastita, čisti Python (bez kripto biblioteka)",
+        f"  Implementacija:      vlastita (bez kripto biblioteka), verzija '{backend_name}'"
+        f" — {crypto_backend.DESCRIPTIONS[backend_name]}",
         "",
-        "Vremena (naša implementacija vs. biblioteka `cryptography` / OpenSSL)",
-        *(f"  {row}" for row in timing_rows(timings, reference)),
-        f"  {'Propusnost (slanje + prijem)':<30} {throughput:8.1f} MiB/s",
+        f"Vremena toka slanja i prijema (verzija '{backend_name}')",
+        *(f"  {row}" for row in flow_rows(timings)),
+        f"  {'Propusnost (slanje + prijem)':<30} {throughput:9.1f} MiB/s",
         "",
+        *(
+            ["Poređenje tri verzije naše implementacije i biblioteke `cryptography` (OpenSSL)",
+             *(f"  {row}" for row in comparison_rows(versions, reference)),
+             *(f"  {VERSION_LABELS[n]}: {crypto_backend.DESCRIPTIONS[n]}" for n in versions),
+             ""]
+            if versions else []
+        ),
         *(
             [
                 "Biblioteka `cryptography`",
@@ -236,7 +292,22 @@ def write_report(
     raise FileExistsError(f"could not pick a free report name in {results_dir}")
 
 
-def run(size: int, key_size: int, workdir: Path, save_report: bool = True) -> int:
+def run(
+    size: int,
+    key_size: int,
+    workdir: Path,
+    save_report: bool = True,
+    backend_name: str | None = None,
+    compare: bool = True,
+) -> int:
+    backend_name = backend_name or crypto_backend.current()
+    with crypto_backend.use(backend_name):
+        return _run(size, key_size, workdir, save_report, backend_name, compare)
+
+
+def _run(
+    size: int, key_size: int, workdir: Path, save_report: bool, backend_name: str, compare: bool
+) -> int:
     started = datetime.now()
     alice_dir, bob_dir, eve_dir = (workdir / n for n in ("alice", "bob", "eve"))
     for d in (alice_dir, bob_dir, eve_dir):
@@ -307,18 +378,29 @@ def run(size: int, key_size: int, workdir: Path, save_report: bool = True) -> in
         return 1
 
     # 5. Attacks --------------------------------------------------------------
-    step("5. Poređenje sa bibliotekom `cryptography` (OpenSSL)")
-    reference = reference_comparison(document, key_size, alice_priv, bob_priv, loaded)
-    if reference is None:
-        info("Biblioteka nije instalirana (pip install -e \".[dev]\") — preskočeno.")
-    else:
-        ok(f"Enkripcija (isti protokol)                 {reference['Enkripcija']:8.3f} ms")
-        ok(f"Dekripcija (isti protokol)                 {reference['Dekripcija']:8.3f} ms")
-        ok(f"Generisanje RSA-{key_size} ključa                {reference['keygen_ms']:8.0f} ms")
-        if reference["decrypts_our_package"]:
-            ok("Biblioteka dešifruje i provjerava paket naše implementacije")
+    versions: dict[str, dict[str, float]] = {}
+    reference = None
+    if compare:
+        step("5. Poređenje: tri verzije naše implementacije i biblioteka")
+        versions = compare_backends(document, alice_priv, bob_priv)
+        for name, phases in versions.items():
+            ok(f"{VERSION_LABELS[name]:<10} enkripcija {phases['Enkripcija']:9.2f} ms, "
+               f"dekripcija {phases['Dekripcija']:9.2f} ms")
+            info(crypto_backend.DESCRIPTIONS[name])
+        missing = [n for n in crypto_backend.NAMES if n not in versions]
+        if missing:
+            info(f"Nedostupno: {', '.join(missing)} (C ekstenzija nije izgrađena)")
+        reference = reference_comparison(document, key_size, alice_priv, bob_priv, loaded)
+        if reference is None:
+            info("Biblioteka nije instalirana (pip install -e \".[dev]\") — preskočeno.")
         else:
-            fail("Biblioteka NE može dešifrovati naš paket")
+            ok(f"Biblioteka enkripcija {reference['Enkripcija']:9.3f} ms, "
+               f"dekripcija {reference['Dekripcija']:9.3f} ms, "
+               f"RSA-{key_size} ključ {reference['keygen_ms']:.0f} ms")
+            if reference["decrypts_our_package"]:
+                ok("Biblioteka dešifruje i provjerava paket naše implementacije")
+            else:
+                fail("Biblioteka NE može dešifrovati naš paket")
 
     step("6. Napadi — svaki mora biti odbijen bez izlaznog fajla")
     original = json.loads(package_path.read_text("utf-8"))
@@ -378,16 +460,22 @@ def run(size: int, key_size: int, workdir: Path, save_report: bool = True) -> in
             all_rejected = False
             attacks.append((name, ""))
 
-    step(f"Vremena za dokument od {human(len(document))}")
-    for row in timing_rows(timings, reference):
+    step(f"Vremena za dokument od {human(len(document))} (verzija '{backend_name}')")
+    for row in flow_rows(timings):
         print(f"    {row}")
     total_ms = timings["Slanje + prijem ukupno"]
     throughput = len(document) / 1024**2 / (total_ms / 1000) if total_ms > 0 else 0.0
     print(f"    {'Propusnost (slanje + prijem)':<30} {throughput:8.1f} MiB/s")
 
+    if versions:
+        step("Poređenje verzija (ista kriptografija, isti ključevi i dokument)")
+        for row in comparison_rows(versions, reference):
+            print(f"    {row}")
+
     if save_report:
         report = write_report(workdir / "results", started, document, key_size,
-                              timings, throughput, attacks, all_rejected, reference)
+                              timings, throughput, attacks, all_rejected, reference,
+                              versions, backend_name)
         info(f"Izvještaj sačuvan: {report.resolve()}")
 
     step("Rezultat")
@@ -409,13 +497,18 @@ def main(argv: list[str] | None = None) -> int:
                         help="veličina RSA ključa u bitima (default 3072)")
     parser.add_argument("--workdir", type=Path, default=Path(DEFAULT_WORKDIR),
                         help=f"folder za fajlove simulacije i izvještaje (default {DEFAULT_WORKDIR})")
+    parser.add_argument("--backend", choices=crypto_backend.NAMES,
+                        help="verzija implementacije za glavni tok (default: najbrža dostupna)")
+    parser.add_argument("--no-compare", action="store_true",
+                        help="preskoči poređenje tri verzije i biblioteke")
     parser.add_argument("--no-report", action="store_true",
                         help="ne zapisuj izvještaj u <workdir>/results")
     args = parser.parse_args(argv)
 
     print(_c("1", "DocCrypt — simulacija slanja dokumenta"))
     try:
-        code = run(args.size, args.key_size, args.workdir, not args.no_report)
+        code = run(args.size, args.key_size, args.workdir, not args.no_report,
+                   args.backend, not args.no_compare)
     except (DocCryptError, OSError) as exc:
         fail(f"Greška: {type(exc).__name__}: {exc}")
         return 1

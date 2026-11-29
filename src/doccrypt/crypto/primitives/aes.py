@@ -170,16 +170,19 @@ class AES:
               | (sbox[(s1 >> 8) & 255] << 8) | sbox[s2 & 255]) ^ rk[k + 3]
         return (c0 << 96) | (c1 << 64) | (c2 << 32) | c3
 
-    def ctr_keystream(self, prefix: int, first_counter: int, nblocks: int) -> bytes:
+    def ctr_keystream(
+        self, prefix: int, first_counter: int, nblocks: int, *, bitsliced: bool = True
+    ) -> bytes:
         """Keystream for counter blocks ``prefix | ctr`` (32-bit counter).
 
         Same result as calling :meth:`encrypt_int` per block, but faster. From
         :data:`BITSLICE_MIN_BLOCKS` blocks on it uses the bitsliced
         implementation (:mod:`.bitslice`, ~14x faster for 1 MiB). Shorter
         inputs use T-tables, with 12 of the 16 first-round lookups done once
-        (they are identical for every counter block).
+        (they are identical for every counter block). ``bitsliced=False``
+        forces the T-table path (the original "python" backend).
         """
-        if nblocks >= BITSLICE_MIN_BLOCKS:
+        if bitsliced and nblocks >= BITSLICE_MIN_BLOCKS:
             return _bitsliced_keystream(self._round_key_bytes, prefix, first_counter, nblocks)
         te0, te1, te2, te3, sb = _TE0, _TE1, _TE2, _TE3, SBOX
         rk, rounds = self._rk, self.rounds

@@ -24,7 +24,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from doccrypt.crypto.primitives import _pool
+from doccrypt.crypto.primitives import _pool, backend
 from doccrypt.crypto.primitives.aes import AES
 
 NONCE_SIZE = 12
@@ -111,14 +111,17 @@ def _xor(data: bytes, keystream: bytes) -> bytes:
 
 
 def _process_chunk(
-    key: bytes, prefix: int, first_counter: int, data: bytes, encrypting: bool
+    key: bytes, prefix: int, first_counter: int, data: bytes, encrypting: bool,
+    bitsliced: bool = True,
 ) -> tuple[bytes, int]:
     """CTR-transform one chunk and GHASH its ciphertext (starting from 0).
 
     Returns ``(output, ghash_partial)``.
     """
     cipher = AES(key)
-    keystream = cipher.ctr_keystream(prefix, first_counter, (len(data) + 15) // 16)
+    keystream = cipher.ctr_keystream(
+        prefix, first_counter, (len(data) + 15) // 16, bitsliced=bitsliced
+    )
     output = _xor(data, keystream[: len(data)]) if data else b""
     ciphertext = output if encrypting else data
     tables = _ghash_tables(cipher.encrypt_int(0))
@@ -155,17 +158,26 @@ def _run(
     if len(data) > MAX_DATA_BYTES:
         raise ValueError("GCM input too long (limit is about 64 GiB)")
     cipher = AES(key)
+    name = backend.current()
+    if name == "c":
+        # Our C implementation: one process is already faster than the pool.
+        output, tag = backend.c_gcm(cipher._round_key_bytes, nonce, data, aad, encrypting)
+        extra = side_task[0](*side_task[1]) if side_task is not None else None
+        return output, tag, extra
+
     h = cipher.encrypt_int(0)
     j0 = (int.from_bytes(nonce, "big") << 32) | 1
     prefix = j0 & ~0xFFFFFFFF
 
-    nworkers = _worker_count(len(data), workers)
+    bitsliced = name == "bitsliced"
+    # The original "python" backend works block by block in one process.
+    nworkers = _worker_count(len(data), workers) if bitsliced else 1
     if side_task is not None and nworkers > 2:
         nworkers -= 1  # leave one worker for the side task
     total_blocks = (len(data) + 15) // 16
     per_chunk = max(1, -(-total_blocks // nworkers))  # ceil, at least 1
     chunks = [
-        (key, prefix, 2 + i, data[16 * i : 16 * (i + per_chunk)], encrypting)
+        (key, prefix, 2 + i, data[16 * i : 16 * (i + per_chunk)], encrypting, bitsliced)
         for i in range(0, max(total_blocks, 1), per_chunk)
     ]
 
@@ -183,7 +195,7 @@ def _run(
 
     tables = _ghash_tables(h)
     y = _ghash(tables, 0, aad)
-    for (_, _, _, chunk, _), (_, partial) in zip(chunks, results):
+    for (_, _, _, chunk, _, _), (_, partial) in zip(chunks, results):
         blocks = (len(chunk) + 15) // 16
         if blocks:
             y = _gf_mult(y, _gf_pow(h, blocks)) ^ partial

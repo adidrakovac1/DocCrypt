@@ -1,8 +1,12 @@
-"""Compare the speed of our pure-Python implementation with `cryptography`.
+"""Compare the speed of our three implementations with `cryptography`.
 
 Run with::
 
     python tests/speed_comparison.py [--size 1MiB] [--key-size 3072] [--repeat 5]
+
+Versions (see ``doccrypt.crypto.primitives.backend``): ``python`` (original
+pure Python), ``bitsliced`` (pure Python, bitsliced + parallel), ``c`` (our own
+C code, if built), and the `cryptography` library (OpenSSL) as reference.
 
 Not collected by pytest (the file name does not start with ``test_``).
 """
@@ -20,13 +24,15 @@ from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.asymmetric import rsa as ref_rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from doccrypt.crypto import export_key_pem
+from doccrypt.crypto import decrypt_document_hybrid, encrypt_document_hybrid, export_key_pem
+from doccrypt.crypto.primitives import backend
 from doccrypt.crypto.primitives import rsa as our_rsa
 from doccrypt.crypto.primitives.gcm import gcm_decrypt, gcm_encrypt
 from doccrypt.demo import human, parse_size
 
 OAEP = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)
 PSS = padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=32)
+LABELS = {"python": "Osnovna", "bitsliced": "Bitsliced", "c": "C"}
 
 
 def median_ms(func: Callable[[], object], repeat: int) -> float:
@@ -45,60 +51,58 @@ def main() -> None:
     parser.add_argument("--repeat", type=int, default=5)
     args = parser.parse_args()
     n, bits, size = args.repeat, args.key_size, args.size
+    names = backend.available()
 
-    print("Poređenje: naša implementacija vs. `cryptography` (OpenSSL)")
-    print(f"Dokument {human(size)}, RSA-{bits}, medijana od {n} ponavljanja\n")
+    print("Poređenje: tri verzije naše implementacije vs. `cryptography` (OpenSSL)")
+    print(f"Dokument {human(size)}, RSA-{bits}, medijana od {n} ponavljanja "
+          f"(osnovna verzija: 1 ponavljanje za sporije operacije)\n")
+    for name in names:
+        print(f"  {LABELS[name]:<10} {backend.DESCRIPTIONS[name]}")
+    if "c" not in names:
+        print("  (C verzija nije izgrađena — potreban je C kompajler)")
+    print()
 
     ours = our_rsa.generate_private_key(bits)
-    ours_pub = ours.public_key()
+    pub = ours.public_key()
     ref = serialization.load_pem_private_key(export_key_pem(ours), password=None)
     ref_pub = ref.public_key()
-
     doc = os.urandom(size)
     key, nonce = os.urandom(32), os.urandom(12)
     ct, tag = gcm_encrypt(key, nonce, doc)  # also starts the worker pool
-    cores = os.cpu_count() or 1
-    wrapped = oaep_ct = our_rsa.oaep_encrypt(ours_pub, key)
+    wrapped = our_rsa.oaep_encrypt(pub, key)
     sig = our_rsa.pss_sign(ours, doc)
+    package = encrypt_document_hybrid(doc, pub, ours)
 
-    rows = [
-        ("Generisanje RSA ključa",
-         lambda: our_rsa.generate_private_key(bits),
-         lambda: ref_rsa.generate_private_key(public_exponent=65537, key_size=bits),
-         max(1, n // 2)),
-        ("AES-256-GCM enkr. (1 proces)",
-         lambda: gcm_encrypt(key, nonce, doc, workers=1),
-         lambda: AESGCM(key).encrypt(nonce, doc, None), n),
-        (f"AES-256-GCM enkr. ({cores} jezgara)",
-         lambda: gcm_encrypt(key, nonce, doc),
-         lambda: AESGCM(key).encrypt(nonce, doc, None), n),
-        ("AES-256-GCM dekr. (1 proces)",
-         lambda: gcm_decrypt(key, nonce, ct, tag, workers=1),
-         lambda: AESGCM(key).decrypt(nonce, ct + tag, None), n),
-        (f"AES-256-GCM dekr. ({cores} jezgara)",
-         lambda: gcm_decrypt(key, nonce, ct, tag),
-         lambda: AESGCM(key).decrypt(nonce, ct + tag, None), n),
-        ("RSA-OAEP omotavanje ključa",
-         lambda: our_rsa.oaep_encrypt(ours_pub, key),
-         lambda: ref_pub.encrypt(key, OAEP), n),
-        ("RSA-OAEP odmotavanje ključa",
-         lambda: our_rsa.oaep_decrypt(ours, oaep_ct),
-         lambda: ref.decrypt(wrapped, OAEP), n),
-        ("RSA-PSS potpis",
-         lambda: our_rsa.pss_sign(ours, doc),
-         lambda: ref.sign(doc, PSS, hashes.SHA256()), n),
-        ("RSA-PSS provjera potpisa",
-         lambda: our_rsa.pss_verify(ours_pub, doc, sig),
-         lambda: ref_pub.verify(sig, doc, PSS, hashes.SHA256()), n),
+    operations: list[tuple[str, Callable[[], object], Callable[[], object], bool]] = [
+        ("Generisanje RSA ključa", lambda: our_rsa.generate_private_key(bits),
+         lambda: ref_rsa.generate_private_key(public_exponent=65537, key_size=bits), True),
+        ("AES-256-GCM enkripcija", lambda: gcm_encrypt(key, nonce, doc),
+         lambda: AESGCM(key).encrypt(nonce, doc, None), True),
+        ("AES-256-GCM dekripcija", lambda: gcm_decrypt(key, nonce, ct, tag),
+         lambda: AESGCM(key).decrypt(nonce, ct + tag, None), True),
+        ("RSA-OAEP omotavanje", lambda: our_rsa.oaep_encrypt(pub, key),
+         lambda: ref_pub.encrypt(key, OAEP), False),
+        ("RSA-OAEP odmotavanje", lambda: our_rsa.oaep_decrypt(ours, wrapped),
+         lambda: ref.decrypt(wrapped, OAEP), False),
+        ("RSA-PSS potpis", lambda: our_rsa.pss_sign(ours, doc),
+         lambda: ref.sign(doc, PSS, hashes.SHA256()), False),
+        ("RSA-PSS provjera", lambda: our_rsa.pss_verify(pub, doc, sig),
+         lambda: ref_pub.verify(sig, doc, PSS, hashes.SHA256()), False),
+        ("Hibridna enkripcija", lambda: encrypt_document_hybrid(doc, pub, ours), None, True),
+        ("Hibridna dekripcija", lambda: decrypt_document_hybrid(package, ours, pub), None, True),
     ]
 
-    print(f"{'Operacija':<32} {'Naša (ms)':>12} {'Biblioteka (ms)':>16} {'Odnos':>9}")
-    print("-" * 72)
-    for label, our_fn, ref_fn, reps in rows:
-        our_ms = median_ms(our_fn, reps)
-        ref_ms = median_ms(ref_fn, reps)
-        ratio = our_ms / ref_ms if ref_ms > 0 else float("inf")
-        print(f"{label:<32} {our_ms:12.2f} {ref_ms:16.3f} {ratio:8.0f}×")
+    header = f"{'Operacija':<26}" + "".join(f"{LABELS[x]:>13}" for x in names) + f"{'Biblioteka':>13}"
+    print(header)
+    print("-" * len(header))
+    for label, ours_fn, ref_fn, slow in operations:
+        row = f"{label:<26}"
+        for name in names:
+            with backend.use(name):
+                reps = 1 if (name == "python" and slow) else n
+                row += f"{median_ms(ours_fn, reps):10.2f} ms"
+        row += f"{median_ms(ref_fn, n):10.3f} ms" if ref_fn else f"{'—':>13}"
+        print(row)
 
 
 if __name__ == "__main__":
