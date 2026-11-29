@@ -1,9 +1,7 @@
 # DocCrypt — materijal za prezentaciju na vježbi
 
-Ovaj dokument prati drugi dio prezentacije `TODO/DocCrypt_prezentacija_LV1.pptx`
+Ovaj dokument prati drugi dio prezentacije `TODO/DocCrypt_prezentacija.pptx`
 (**slajdovi 12–23**). Prezentacija nije u gitu (`*.pptx` je u `.gitignore`).
-Tačan tekst koji govorimo za svaki slajd je u `TODO/GOVOR_PREZENTACIJA.txt`, a isti
-tekst je i u bilješkama slajdova.
 
 Ukratko: sistem za sigurno slanje dokumenata sa **hibridnom enkripcijom**
 (AES-256-GCM + RSA-OAEP) i **digitalnim potpisom** (RSA-PSS). Sve algoritme smo
@@ -453,7 +451,7 @@ Brojke se mogu ponoviti sa `python tests/speed_comparison.py`.
 
 - kod nije pisan da radi u konstantnom vremenu (moguć side-channel napad), pa nije
   za produkciju;
-- potpis u paketu nije šifrovan (po specifikaciji), pa se može provjeriti
+- potpis je posebno polje u paketu i nije šifrovan, pa se može provjeriti
   pretpostavka o sadržaju dokumenta;
 - povjerenje u javni ključ pošiljaoca mora se uspostaviti van paketa.
 

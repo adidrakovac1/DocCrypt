@@ -12,7 +12,7 @@ aplikacije: šta je urađeno, kako je urađeno i šta je još ostalo.
 | 3. Benchmark i izvještaji | ⏳ **Sljedeći korak** (postoji samo skripta za poređenje brzine) | `src/doccrypt/benchmark/`, `src/doccrypt/reports/` |
 | 4. Testovi i sigurnosne provjere | ✅ 394 testa prolaze (ostaje dio za benchmark) | `tests/` |
 | 5. Aplikacija | ⏳ **Sljedeći korak: desktop aplikacija** (postoji demo u terminalu) | `src/doccrypt/demo.py` |
-| 6. Prezentacija za vježbu | ✅ Urađeno | `TODO/PREZENTACIJA.md` (+ lokalni `.pptx` i govor) |
+| 6. Prezentacija za vježbu | ✅ Urađeno | `TODO/PREZENTACIJA.md` (+ lokalni `.pptx`) |
 
 **Sljedeće što radimo:**
 
@@ -228,7 +228,7 @@ medijana mjerenja (`python tests/speed_comparison.py`):
 >
 > - Nijedna verzija nije pisana da radi u konstantnom vremenu (moguć
 >   side-channel napad) → nije za produkciju.
-> - Potpis u paketu nije šifrovan (po specifikaciji), pa neko ko ima javni ključ
+> - Potpis je posebno polje u paketu i nije šifrovan, pa neko ko ima javni ključ
 >   pošiljaoca može provjeriti pretpostavku o sadržaju dokumenta. Rješenje bi
 >   bilo šifrovati i potpis.
 > - Paket sam po sebi ne uspostavlja povjerenje u javni ključ pošiljaoca.
@@ -377,8 +377,8 @@ benchmark modul još nije urađen.
 - [x] `TODO/PREZENTACIJA.md` — materijal po slajdovima 12–23: protokol, naši
   algoritmi sa isječcima koda, tri verzije i ubrzanja, fajlovi, demo, testovi,
   brzine i zaključak.
-- [x] Slajdovi (`TODO/DocCrypt_prezentacija_LV1.pptx`) i tekst govora
-  (`TODO/GOVOR_PREZENTACIJA.txt`) — **samo lokalno**, oba su u `.gitignore`.
+- [x] Slajdovi (`TODO/DocCrypt_prezentacija.pptx`) — **samo lokalno**, u
+  `.gitignore`.
 
 ## Kriteriji spremnosti
 

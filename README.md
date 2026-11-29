@@ -408,8 +408,8 @@ doccrypt/
 ```
 
 Ne ide u git (`.gitignore`): `.venv/`, `demo-out/` (fajlovi i izvještaji dema i
-mjerenja), `*.egg-info/`, `build/`, izgrađena C ekstenzija (`*.so`, `*.pyd`),
-slajdovi (`*.pptx`) i lokalni tekst govora za prezentaciju.
+mjerenja), `*.egg-info/`, `build/`, izgrađena C ekstenzija (`*.so`, `*.pyd`) i
+slajdovi (`*.pptx`).
 
 ## Sigurnost i ograničenja
 
@@ -419,7 +419,7 @@ slajdovi (`*.pptx`) i lokalni tekst govora za prezentaciju.
 > vremenu, pa je moguć side-channel napad. Za stvarnu upotrebu koristiti
 > provjerenu biblioteku.
 
-- Potpis u paketu nije šifrovan (po specifikaciji): neko ko ima javni ključ
+- Potpis je posebno polje u paketu i nije šifrovan: neko ko ima javni ključ
   pošiljaoca može provjeriti pretpostavku o sadržaju dokumenta. Rješenje bi bilo
   šifrovati i potpis.
 - Paket ne uspostavlja povjerenje u javni ključ pošiljaoca — primalac mora
