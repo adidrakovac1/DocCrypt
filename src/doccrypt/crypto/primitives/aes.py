@@ -11,6 +11,8 @@ straightforward byte-oriented inverse cipher, which is slower but simple.
 
 from __future__ import annotations
 
+from doccrypt.crypto.primitives.bitslice import ctr_keystream as _bitsliced_keystream
+
 _M32 = 0xFFFFFFFF
 
 
@@ -89,6 +91,9 @@ _MUL14 = [_gmul(a, 14) for a in range(256)]
 
 _ROUNDS = {16: 10, 24: 12, 32: 14}
 
+#: From this many blocks on, counter mode uses the bitsliced implementation.
+BITSLICE_MIN_BLOCKS = 128
+
 
 # --- Key schedule ------------------------------------------------------------
 
@@ -133,7 +138,10 @@ class AES:
             raise ValueError("AES key must be 16, 24 or 32 bytes")
         self.rounds = _ROUNDS[len(key)]
         self._rk = _expand_key(bytes(key))
-        self._dec_rk: list[bytes] | None = None
+        self._round_key_bytes = [
+            b"".join(w.to_bytes(4, "big") for w in self._rk[4 * r : 4 * r + 4])
+            for r in range(self.rounds + 1)
+        ]
 
     def encrypt_int(self, block: int) -> int:
         """Encrypt one 128-bit block given and returned as an integer."""
@@ -165,11 +173,14 @@ class AES:
     def ctr_keystream(self, prefix: int, first_counter: int, nblocks: int) -> bytes:
         """Keystream for counter blocks ``prefix | ctr`` (32-bit counter).
 
-        Same result as calling :meth:`encrypt_int` per block, but faster:
-        in counter mode the first three state words are identical for every
-        block, so 12 of the 16 first-round table lookups are done only once,
-        and all tables and round keys are kept in local variables.
+        Same result as calling :meth:`encrypt_int` per block, but faster. From
+        :data:`BITSLICE_MIN_BLOCKS` blocks on it uses the bitsliced
+        implementation (:mod:`.bitslice`, ~14x faster for 1 MiB). Shorter
+        inputs use T-tables, with 12 of the 16 first-round lookups done once
+        (they are identical for every counter block).
         """
+        if nblocks >= BITSLICE_MIN_BLOCKS:
+            return _bitsliced_keystream(self._round_key_bytes, prefix, first_counter, nblocks)
         te0, te1, te2, te3, sb = _TE0, _TE1, _TE2, _TE3, SBOX
         rk, rounds = self._rk, self.rounds
         middle = [tuple(rk[4 * r : 4 * r + 4]) for r in range(2, rounds)]
@@ -218,12 +229,7 @@ class AES:
         """Inverse cipher (FIPS 197, section 5.3), byte-oriented."""
         if len(block) != 16:
             raise ValueError("AES block must be 16 bytes")
-        if self._dec_rk is None:
-            self._dec_rk = [
-                b"".join(w.to_bytes(4, "big") for w in self._rk[4 * r : 4 * r + 4])
-                for r in range(self.rounds + 1)
-            ]
-        rks = self._dec_rk
+        rks = self._round_key_bytes
         # State is column-major: state[r + 4c] is row r, column c.
         state = [b ^ k for b, k in zip(block, rks[self.rounds])]
         for r in range(self.rounds - 1, -1, -1):

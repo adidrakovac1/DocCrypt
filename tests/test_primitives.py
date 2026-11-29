@@ -262,3 +262,61 @@ def test_pem_round_trip_and_errors():
         pem.decode(encoded.replace(b"END PUBLIC", b"END PRIVATE"))
     with pytest.raises(pem.PEMError):
         pem.decode(b"-----BEGIN X-----\n!!!!\n-----END X-----\n")
+
+
+# --- Bitsliced AES-CTR ----------------------------------------------------------
+
+
+def _reference_keystream(cipher, prefix, ctr0, n):
+    return b"".join(
+        cipher.encrypt_int(prefix | ((ctr0 + i) & 0xFFFFFFFF)).to_bytes(16, "big")
+        for i in range(n)
+    )
+
+
+@pytest.mark.parametrize("key_len", [16, 24, 32])
+@pytest.mark.parametrize(
+    "ctr0, n",
+    [
+        (0, 128), (2, 129), (255, 300), (2**16 - 5, 1000),
+        (2**32 - 100, 300),  # 32-bit counter wraps inside the range
+        (12345, 1),  # below the bitslice threshold (T-table path)
+    ],
+)
+def test_bitsliced_keystream_matches_block_encryption(key_len, ctr0, n):
+    from doccrypt.crypto.primitives import bitslice
+
+    cipher = AES(os.urandom(key_len))
+    prefix = int.from_bytes(os.urandom(12), "big") << 32
+    expected = _reference_keystream(cipher, prefix, ctr0, n)
+    assert cipher.ctr_keystream(prefix, ctr0, n) == expected
+    assert bitslice.ctr_keystream(cipher._round_key_bytes, prefix, ctr0, n) == expected
+
+
+def test_bitsliced_keystream_across_segments(monkeypatch):
+    from doccrypt.crypto.primitives import bitslice
+
+    monkeypatch.setattr(bitslice, "SEGMENT_BLOCKS", 200)
+    cipher = AES(os.urandom(32))
+    prefix = int.from_bytes(os.urandom(12), "big") << 32
+    assert bitslice.ctr_keystream(cipher._round_key_bytes, prefix, 7, 650) == \
+        _reference_keystream(cipher, prefix, 7, 650)
+
+
+def test_bitsliced_sbox_circuit_all_inputs():
+    from doccrypt.crypto.primitives.bitslice import _sbox
+
+    ones = (1 << 256) - 1
+    planes = [sum(((v >> b) & 1) << v for v in range(256)) for b in range(8)]
+    out = _sbox(planes, ones)
+    assert [sum(((out[b] >> k) & 1) << b for b in range(8)) for k in range(256)] == SBOX
+
+
+@pytest.mark.parametrize("size", [100, 300_000])
+def test_gcm_encrypt_overlapped_returns_side_result(size):
+    from doccrypt.crypto.primitives.gcm import gcm_encrypt_overlapped
+
+    key, nonce, data = os.urandom(32), os.urandom(12), os.urandom(size)
+    ciphertext, tag, side = gcm_encrypt_overlapped(key, nonce, data, b"aad", pow, 3, 5, 7)
+    assert side == pow(3, 5, 7)
+    assert (ciphertext, tag) == gcm_encrypt(key, nonce, data, b"aad", workers=1)

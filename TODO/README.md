@@ -29,8 +29,9 @@ aplikacija (CLI/GUI) još nisu urađeni.
 - [x] Implementirati sve algoritme samostalno, bez kripto biblioteka:
   AES, AES-GCM, CBC, RSA (prosti brojevi, OAEP, PSS), ASN.1/DER, PEM, PBES2
   u `src/doccrypt/crypto/primitives/`.
-- [x] Ubrzati vlastitu implementaciju: brži AES-CTR keystream, paralelni
-  AES-GCM po dijelovima i paralelno traženje prostih brojeva na svim jezgrima.
+- [x] Ubrzati vlastitu implementaciju: bitsliced AES-CTR (Boyar–Peralta
+  S-box, ~14× brži u jednom procesu), paralelni AES-GCM po dijelovima,
+  potpis istovremeno sa enkripcijom i paralelno traženje prostih brojeva.
 - [x] Razmotriti vezivanje metapodataka paketa kao AES-GCM associated data kako
   bi se i oni kriptografski autentikovali.
 
@@ -77,12 +78,19 @@ aplikacija (CLI/GUI) još nisu urađeni.
 > samo u testovima, kao referenca za ispravnost (`test_reference_compat.py`) i
 > brzinu (`tests/speed_comparison.py`).
 >
-> **Ubrzanje** (`primitives/_pool.py`, standardni `concurrent.futures`):
-> AES-GCM za ulaze od 256 KiB i više se računa po dijelovima na svim jezgrima
-> (GHASH dijelova se spaja preko stepena `H`, rezultat je bajt-identičan), a
-> prosti brojevi za RSA se traže na svim jezgrima. Na 10 jezgara: AES-GCM za
-> 1 MiB ~1300 ms → ~150–270 ms, RSA-3072 ključ ~2,4 s → ~0,7 s (medijana),
-> demo sa 1 MiB ~9 s → ~5 s. `DOCCRYPT_WORKERS=1` isključuje paralelni rad.
+> **Ubrzanje:**
+> - `primitives/bitslice.py`: bitsliced AES-CTR — svi blokovi se računaju
+>   odjednom nad "bit-ravnima" (Python cijeli brojevi), S-box je Boyar–Peralta
+>   kolo od 113 operacija. ~14× brže u jednom procesu.
+> - `primitives/_pool.py` (standardni `concurrent.futures`): AES-GCM za ulaze
+>   od 128 KiB i više po dijelovima na svim jezgrima (GHASH dijelova se spaja
+>   preko stepena `H`), potpis u radnom procesu istovremeno sa enkripcijom,
+>   prosti brojevi za RSA na svim jezgrima. `DOCCRYPT_WORKERS=1` to isključuje.
+> - Rezultat za 1 MiB (10 jezgara): AES-GCM ~1300 ms → ~33 ms, hibridna
+>   enkripcija/dekripcija ~1,5 s → ~45–75 ms, RSA-3072 ključ ~2,4 s → ~0,7 s.
+>   Naša kriptografija je sada ~18× sporija od OpenSSL-a (bila ~500×).
+> - Probano i odbačeno: paralelni CRT za RSA (spora "efficiency" jezgra ne
+>   daju dobitak) i potpis u pozadinskoj niti (`pow` drži GIL).
 
 ## 2. Fajlovi i serijalizacija
 

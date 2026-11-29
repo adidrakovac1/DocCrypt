@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Iterable
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from typing import Any
 
@@ -30,6 +30,31 @@ def max_workers() -> int:
 
 def is_available() -> bool:
     return not _disabled and max_workers() > 1
+
+
+def submit_jobs(jobs: list[tuple[Callable[..., Any], tuple[Any, ...]]]) -> list[Future[Any]] | None:
+    """Start each ``(func, args)`` job in a worker without waiting.
+
+    Collect results with :func:`collect`. Returns ``None`` if worker
+    processes are unavailable.
+    """
+    if _disabled:
+        return None
+    try:
+        executor = _get_executor()
+        return [executor.submit(func, *args) for func, args in jobs]
+    except (OSError, BrokenProcessPool, NotImplementedError, RuntimeError):
+        _disable()
+        return None
+
+
+def collect(futures: list[Future[Any]]) -> list[Any] | None:
+    """Results of :func:`submit_jobs` in order, or ``None`` if the pool broke."""
+    try:
+        return [f.result() for f in futures]
+    except (OSError, BrokenProcessPool, RuntimeError):
+        _disable()
+        return None
 
 
 def _get_executor() -> ProcessPoolExecutor:

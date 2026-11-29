@@ -21,6 +21,9 @@ what SP 800-38D recommends.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 from doccrypt.crypto.primitives import _pool
 from doccrypt.crypto.primitives.aes import AES
 
@@ -30,9 +33,9 @@ TAG_SIZE = 16
 #: SP 800-38D limit: 2^32 - 2 blocks, so the 32-bit counter never repeats.
 MAX_DATA_BYTES = (2**32 - 2) * 16
 #: Inputs smaller than this are processed in a single process.
-PARALLEL_MIN_BYTES = 256 * 1024
+PARALLEL_MIN_BYTES = 128 * 1024
 #: Each worker gets at least this much data, so startup cost pays off.
-MIN_CHUNK_BYTES = 64 * 1024
+MIN_CHUNK_BYTES = 32 * 1024
 
 # Reduction constant for x^128 + x^7 + x^2 + x + 1 in GCM's reflected bit order.
 _R = 0xE1 << 120
@@ -131,9 +134,22 @@ def _worker_count(nbytes: int, workers: int | None) -> int:
 
 
 def _run(
-    key: bytes, nonce: bytes, data: bytes, aad: bytes, encrypting: bool, workers: int | None
-) -> tuple[bytes, bytes]:
-    """CTR + GHASH over ``data``; returns ``(output, tag)``."""
+    key: bytes,
+    nonce: bytes,
+    data: bytes,
+    aad: bytes,
+    encrypting: bool,
+    workers: int | None,
+    side_task: tuple[Callable[..., Any], tuple[Any, ...]] | None = None,
+) -> tuple[bytes, bytes, Any]:
+    """CTR + GHASH over ``data``; returns ``(output, tag, side_task_result)``.
+
+    ``side_task = (func, args)`` is independent work (such as signing). When
+    the chunks run in worker processes, it runs as one more worker task, so it
+    overlaps with the encryption. (Running it in this process would not
+    overlap: big-integer ``pow`` holds the GIL, which also stalls the thread
+    that feeds tasks to the workers.)
+    """
     if len(nonce) != NONCE_SIZE:
         raise ValueError("GCM nonce must be 12 bytes")
     if len(data) > MAX_DATA_BYTES:
@@ -144,6 +160,8 @@ def _run(
     prefix = j0 & ~0xFFFFFFFF
 
     nworkers = _worker_count(len(data), workers)
+    if side_task is not None and nworkers > 2:
+        nworkers -= 1  # leave one worker for the side task
     total_blocks = (len(data) + 15) // 16
     per_chunk = max(1, -(-total_blocks // nworkers))  # ceil, at least 1
     chunks = [
@@ -151,9 +169,17 @@ def _run(
         for i in range(0, max(total_blocks, 1), per_chunk)
     ]
 
-    results = _pool.run_parallel(_process_chunk, *zip(*chunks)) if len(chunks) > 1 else None
-    if results is None:
-        results = [_process_chunk(*chunk) for chunk in chunks]
+    # The side task goes first: it is the longest single job, so it should
+    # start as early as possible.
+    jobs = ([side_task] if side_task is not None else []) + [
+        (_process_chunk, chunk) for chunk in chunks
+    ]
+    futures = _pool.submit_jobs(jobs) if len(chunks) > 1 else None
+    outputs = _pool.collect(futures) if futures is not None else None
+    if outputs is None:  # single process
+        outputs = [func(*args) for func, args in jobs]
+    extra = outputs[0] if side_task is not None else None
+    results = outputs[1:] if side_task is not None else outputs
 
     tables = _ghash_tables(h)
     y = _ghash(tables, 0, aad)
@@ -164,7 +190,7 @@ def _run(
     lengths = (len(aad) * 8).to_bytes(8, "big") + (len(data) * 8).to_bytes(8, "big")
     y = _ghash(tables, y, lengths)
     tag = (cipher.encrypt_int(j0) ^ y).to_bytes(16, "big")
-    return b"".join(out for out, _ in results), tag
+    return b"".join(out for out, _ in results), tag, extra
 
 
 def _equal(a: bytes, b: bytes) -> bool:
@@ -185,9 +211,27 @@ def gcm_encrypt(
     Args:
         workers: Number of processes to use. ``None`` picks automatically
             (all CPU cores, capped by ``DOCCRYPT_WORKERS``, for inputs of at
-            least 256 KiB); ``1`` forces a single process.
+            least 128 KiB); ``1`` forces a single process.
     """
-    return _run(key, nonce, plaintext, aad, True, workers)
+    ciphertext, tag, _ = _run(key, nonce, plaintext, aad, True, workers)
+    return ciphertext, tag
+
+
+def gcm_encrypt_overlapped(
+    key: bytes,
+    nonce: bytes,
+    plaintext: bytes,
+    aad: bytes,
+    side_func: Callable[..., Any],
+    *side_args: Any,
+) -> tuple[bytes, bytes, Any]:
+    """Like :func:`gcm_encrypt`, but also computes ``side_func(*side_args)``.
+
+    For large inputs it runs in a worker process at the same time as the
+    encryption; otherwise in this process. ``side_func`` and its arguments
+    must be picklable. Returns ``(ciphertext, tag, side_func(*side_args))``.
+    """
+    return _run(key, nonce, plaintext, aad, True, None, (side_func, side_args))
 
 
 def gcm_decrypt(
@@ -209,7 +253,7 @@ def gcm_decrypt(
     """
     if len(tag) != TAG_SIZE:
         raise AuthenticationError("GCM authentication failed")
-    plaintext, expected = _run(key, nonce, ciphertext, aad, False, workers)
+    plaintext, expected, _ = _run(key, nonce, ciphertext, aad, False, workers)
     if not _equal(expected, tag):
         del plaintext
         raise AuthenticationError("GCM authentication failed")

@@ -152,7 +152,13 @@ doccrypt-demo --no-report             # bez zapisa izvještaja
 Fajlovi simulacije (ključevi, paket, izlaz) idu u `demo-out/`, a svako
 pokretanje pravi novi izvještaj `demo-out/results/rezultat-<datum-vrijeme>.txt`
 sa veličinom dokumenta, korištenim protokolima (AES-256-GCM, RSA-OAEP-SHA256,
-RSA-PSS-SHA256), vremenima i ishodom svakog napada. Folder `demo-out/` je u
+RSA-PSS-SHA256), vremenima i ishodom svakog napada.
+
+Ako je instalirana biblioteka `cryptography` (dev zavisnost), demo isti
+protokol izvrši i njome, sa istim ključevima i dokumentom, pa uz naša vremena
+prikaže i vremena biblioteke (OpenSSL) i koliko puta je naša implementacija
+sporija. Usput provjeri da biblioteka dešifruje i provjerava paket koji je
+napravila naša implementacija. Folder `demo-out/` je u
 `.gitignore`.
 
 ## Korištenje (kriptografski API)
@@ -206,7 +212,8 @@ doccrypt/
 │       │   ├── signatures.py  # RSA-PSS potpis i provjera
 │       │   └── primitives/    # vlastita implementacija algoritama
 │       │       ├── __init__.py
-│       │       ├── aes.py     # AES-128/192/256 (FIPS 197), brzi CTR keystream, CBC
+│       │       ├── aes.py     # AES-128/192/256 (FIPS 197), CTR keystream, CBC
+│       │       ├── bitslice.py # bitsliced AES-CTR (Boyar-Peralta S-box), ~14× brži
 │       │       ├── gcm.py     # AES-GCM (NIST SP 800-38D), paralelno po dijelovima
 │       │       ├── rsa.py     # prosti brojevi (paralelno), RSA, OAEP, PSS (RFC 8017)
 │       │       ├── asn1.py    # DER enkoder/dekoder
@@ -255,16 +262,33 @@ biblioteke.
 > [!WARNING]
 > Implementacija je pisana radi razumijevanja i ispravnosti, ne radi otpornosti
 > na side-channel napade: Python aritmetika i pretrage tabela nisu
-> konstantnog vremena. Uz to je čisti Python mnogo sporiji od OpenSSL-a (za
-> AES-GCM ≈1,3 s po MiB u jednom procesu). Za produkciju koristiti provjerenu
+> konstantnog vremena. Uz to je čisti Python sporiji od OpenSSL-a (cijela
+> kriptografija za 1 MiB ~18× sporija). Za produkciju koristiti provjerenu
 > biblioteku.
 
-**Paralelno računanje.** Da bi bilo brže, AES-GCM za dokumente od 256 KiB i
-više dijeli posao na sva jezgra procesora (CTR blokovi su nezavisni, a GHASH
-dijelova se spaja preko stepena `H`), a prosti brojevi za RSA ključ se traže
-istovremeno na svim jezgrima. Rezultat je bajt-identičan radu u jednom procesu.
-Na 10 jezgara: AES-GCM za 1 MiB ~150–270 ms umjesto ~1300 ms, RSA-3072 ključ
-~0,7 s umjesto ~2,4 s (medijana). Koristi se samo standardni
+**Bitsliced AES.** U counter modu AES ne računa blok po blok, nego sve blokove
+odjednom: stanje svih blokova se čuva kao 128 "bit-ravni" (Python cijeli broj
+po bitu), pa je svaka XOR/AND operacija jedan C poziv nad svim blokovima.
+S-box je logičko kolo od 113 operacija (Boyar–Peralta), ShiftRows je samo
+preimenovanje, a ulazni brojači se grade aritmetički. Za 1 MiB to je ~14× brže
+od klasične implementacije sa tabelama (keystream ~87 ms umjesto ~1230 ms).
+Za kratke ulaze (manje od 128 blokova) koristi se klasična implementacija.
+
+**Paralelno računanje.** AES-GCM za dokumente od 128 KiB i više dijeli posao
+na sva jezgra procesora (CTR blokovi su nezavisni, a GHASH dijelova se spaja
+preko stepena `H`), a prosti brojevi za RSA ključ se traže istovremeno na svim
+jezgrima. Potpis se pri enkripciji računa u radnom procesu istovremeno sa
+AES-GCM-om. Rezultat je bajt-identičan radu u jednom procesu.
+
+Ukupno, za 1 MiB i RSA-3072 na 10 jezgara:
+
+| | Početna vlastita impl. | Sada | Biblioteka (OpenSSL) |
+| --- | --- | --- | --- |
+| AES-256-GCM, 1 proces | ~1300 ms | ~185 ms | ~0,23 ms |
+| AES-256-GCM, paralelno | — | ~33 ms | — |
+| Hibridna enkripcija | ~1530 ms | ~45–60 ms | ~2,8 ms |
+| Hibridna dekripcija | ~1550 ms | ~65–75 ms | ~3,5 ms |
+| RSA-3072 ključ (medijana) | ~2,4 s | ~0,7 s | ~0,15–0,3 s | Koristi se samo standardni
 `concurrent.futures`; `DOCCRYPT_WORKERS=1` isključuje paralelni rad, a drugi
 broj ograničava broj procesa.
 
@@ -303,7 +327,11 @@ interno):
 - `gcm.gcm_encrypt(key, nonce, data, aad, workers=None)` vraća
   `(ciphertext, tag)`; `gcm.gcm_decrypt(...)` provjerava tag i baca
   `AuthenticationError`. `workers=None` bira automatski (sva jezgra za ulaze od
-  256 KiB i više), `workers=1` radi u jednom procesu.
+  128 KiB i više), `workers=1` radi u jednom procesu.
+  `gcm.gcm_encrypt_overlapped(..., func, *args)` usput izračuna i `func(*args)`
+  u radnom procesu (koristi se za potpis).
+- `bitslice.ctr_keystream(...)` — bitsliced AES-CTR; `AES.ctr_keystream` ga
+  sam koristi od 128 blokova naviše.
 - `rsa.generate_private_key(bits)`, `oaep_encrypt` / `oaep_decrypt`,
   `pss_sign` / `pss_verify`, `is_probable_prime`, `generate_prime`.
 - `asn1`, `pem` — DER i PEM za formate ključeva.

@@ -28,7 +28,7 @@ from doccrypt.crypto.primitives.gcm import (
     TAG_SIZE,
     AuthenticationError,
     gcm_decrypt,
-    gcm_encrypt,
+    gcm_encrypt_overlapped,
 )
 from doccrypt.crypto.primitives.rsa import (
     RSAPrivateKey,
@@ -77,12 +77,18 @@ def encrypt_document_hybrid(
     ensure_rsa_key(recipient_public_key, "public")
     ensure_rsa_key(sender_private_key, "private")
 
-    signature = sign_document(document, sender_private_key)
-
+    # The signature does not depend on the encryption, so for large documents
+    # it is computed in a worker process at the same time as AES-GCM.
     aes_key = os.urandom(AES_KEY_SIZE)
     nonce = os.urandom(NONCE_SIZE)
-    ciphertext, tag = gcm_encrypt(
-        aes_key, nonce, document, _associated_data(PACKAGE_VERSION)
+    ciphertext, tag, signature = gcm_encrypt_overlapped(
+        aes_key,
+        nonce,
+        document,
+        _associated_data(PACKAGE_VERSION),
+        sign_document,
+        document,
+        sender_private_key,
     )
 
     encrypted_key = oaep_encrypt(recipient_public_key, aes_key)
