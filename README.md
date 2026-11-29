@@ -475,6 +475,11 @@ Poređenje brzine sa bibliotekom (nije dio `pytest`-a):
 python tests/speed_comparison.py --size 1MiB --key-size 3072
 ```
 
+Svako pokretanje, pored ispisa u terminalu, pravi novi izvještaj
+`demo-out/results-speed/brzina-<datum-vrijeme>.txt` sa datumom, podacima o
+sistemu (OS, broj jezgara, verzija Pythona), veličinom dokumenta i ključa i
+cijelom tabelom. `--no-report` to isključuje, a `--workdir` mijenja folder.
+
 ## Tok podataka
 
 1. Pošiljalac učita dokument i javni ključ primaoca; koristi svoj privatni ključ

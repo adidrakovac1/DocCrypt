@@ -3,6 +3,10 @@
 Run with::
 
     python tests/speed_comparison.py [--size 1MiB] [--key-size 3072] [--repeat 5]
+                                     [--workdir demo-out] [--no-report]
+
+Besides printing the table, every run writes it to a new text file
+``<workdir>/results-speed/brzina-<date-time>.txt``.
 
 Versions (see ``doccrypt.crypto.primitives.backend``): ``python`` (original
 pure Python), ``bitsliced`` (pure Python, bitsliced + parallel), ``c`` (our own
@@ -15,9 +19,12 @@ from __future__ import annotations
 
 import argparse
 import os
+import platform
 import statistics
 import time
 from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -28,7 +35,8 @@ from doccrypt.crypto import decrypt_document_hybrid, encrypt_document_hybrid, ex
 from doccrypt.crypto.primitives import backend
 from doccrypt.crypto.primitives import rsa as our_rsa
 from doccrypt.crypto.primitives.gcm import gcm_decrypt, gcm_encrypt
-from doccrypt.demo import human, parse_size
+from doccrypt.demo import DEFAULT_WORKDIR, human, parse_size
+from doccrypt.files import write_document
 
 OAEP = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)
 PSS = padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=32)
@@ -44,23 +52,53 @@ def median_ms(func: Callable[[], object], repeat: int) -> float:
     return statistics.median(samples)
 
 
+def save_report(directory: Path, started: datetime, lines: list[str]) -> Path:
+    """Write the lines to a new file; never overwrite an earlier report."""
+    directory.mkdir(parents=True, exist_ok=True)
+    data = ("\n".join(lines) + "\n").encode("utf-8")
+    base = f"brzina-{started:%Y%m%d-%H%M%S}"
+    for n in range(1, 1000):
+        path = directory / (f"{base}.txt" if n == 1 else f"{base}-{n}.txt")
+        try:
+            write_document(path, data)
+            return path
+        except FileExistsError:
+            continue
+    raise FileExistsError(f"could not pick a free report name in {directory}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--size", type=parse_size, default=parse_size("1MiB"))
     parser.add_argument("--key-size", type=int, default=3072)
     parser.add_argument("--repeat", type=int, default=5)
+    parser.add_argument("--workdir", type=Path, default=Path(DEFAULT_WORKDIR),
+                        help=f"izvještaj ide u <workdir>/results-speed (default {DEFAULT_WORKDIR})")
+    parser.add_argument("--no-report", action="store_true", help="ne zapisuj .txt izvještaj")
     args = parser.parse_args()
     n, bits, size = args.repeat, args.key_size, args.size
     names = backend.available()
+    started = datetime.now()
+    lines: list[str] = []
 
-    print("Poređenje: tri verzije naše implementacije vs. `cryptography` (OpenSSL)")
-    print(f"Dokument {human(size)}, RSA-{bits}, medijana od {n} ponavljanja "
-          f"(osnovna verzija: 1 ponavljanje za sporije operacije)\n")
+    def out(text: str = "") -> None:
+        print(text, flush=True)
+        lines.append(text)
+
+    out("Poređenje: tri verzije naše implementacije vs. `cryptography` (OpenSSL)")
+    out(f"Datum i vrijeme: {started:%Y-%m-%d %H:%M:%S}")
+    out(f"Sistem: {platform.system()} {platform.release()} ({platform.machine()}), "
+        f"{os.cpu_count()} jezgara, Python {platform.python_version()}")
+    out(f"Dokument {human(size)} ({size} B), RSA-{bits}, medijana od {n} ponavljanja "
+        f"(osnovna verzija: 1 ponavljanje za sporije operacije)")
+    out()
+    out("Verzije:")
     for name in names:
-        print(f"  {LABELS[name]:<10} {backend.DESCRIPTIONS[name]}")
+        out(f"  {LABELS[name]:<10} {backend.DESCRIPTIONS[name]}")
     if "c" not in names:
-        print("  (C verzija nije izgrađena — potreban je C kompajler)")
-    print()
+        out("  (C verzija nije izgrađena — potreban je C kompajler)")
+    out("  Biblioteka `cryptography` (OpenSSL) — referenca")
+    out()
 
     ours = our_rsa.generate_private_key(bits)
     pub = ours.public_key()
@@ -93,8 +131,8 @@ def main() -> None:
     ]
 
     header = f"{'Operacija':<26}" + "".join(f"{LABELS[x]:>13}" for x in names) + f"{'Biblioteka':>13}"
-    print(header)
-    print("-" * len(header))
+    out(header)
+    out("-" * len(header))
     for label, ours_fn, ref_fn, slow in operations:
         row = f"{label:<26}"
         for name in names:
@@ -102,7 +140,11 @@ def main() -> None:
                 reps = 1 if (name == "python" and slow) else n
                 row += f"{median_ms(ours_fn, reps):10.2f} ms"
         row += f"{median_ms(ref_fn, n):10.3f} ms" if ref_fn else f"{'—':>13}"
-        print(row)
+        out(row)
+
+    if not args.no_report:
+        path = save_report(args.workdir / "results-speed", started, lines)
+        print(f"\nIzvještaj sačuvan: {path.resolve()}")
 
 
 if __name__ == "__main__":
