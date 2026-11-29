@@ -1,8 +1,12 @@
 # TODO — preostali poslovi
 
-Ovaj spisak prati razliku između postojećeg projektnog kostura i funkcionalne,
-testirane aplikacije. Trenutno su moduli, tipovi i potpisi funkcija definisani,
-ali tijela funkcija još nemaju implementacionu logiku.
+Ovaj spisak prati razliku između projektnog kostura i funkcionalne, testirane
+aplikacije.
+
+**Trenutno stanje:** kriptografija (vlastita implementacija u čistom Pythonu,
+sa paralelnim ubrzanjem), fajlovi i serijalizacija, te demo u terminalu su
+implementirani i testirani (325 testova). Benchmark modul, izvještaji i puna
+aplikacija (CLI/GUI) još nisu urađeni.
 
 ## 1. Kriptografija
 
@@ -22,6 +26,11 @@ ali tijela funkcija još nemaju implementacionu logiku.
   Ne vratiti niti zapisati dokument ako bilo koja provjera ne uspije.
 - [x] Definisati i dosljedno koristiti ponašanje grešaka za nevažeći tag,
   potpis, neispravne ključeve i nepodržanu verziju paketa.
+- [x] Implementirati sve algoritme samostalno, bez kripto biblioteka:
+  AES, AES-GCM, CBC, RSA (prosti brojevi, OAEP, PSS), ASN.1/DER, PEM, PBES2
+  u `src/doccrypt/crypto/primitives/`.
+- [x] Ubrzati vlastitu implementaciju: brži AES-CTR keystream, paralelni
+  AES-GCM po dijelovima i paralelno traženje prostih brojeva na svim jezgrima.
 - [x] Razmotriti vezivanje metapodataka paketa kao AES-GCM associated data kako
   bi se i oni kriptografski autentikovali.
 
@@ -51,10 +60,10 @@ ali tijela funkcija još nemaju implementacionu logiku.
 >     su ujedno i `ValueError`.
 >   - `DecryptionError` pokriva i pogrešnog primaoca i pokvaren tag, sa istom
 >     porukom, da napadač ne može saznati koja provjera je pala.
-> - **Testovi**: `tests/test_keys.py`, `tests/test_signatures.py` i
->   `tests/test_hybrid.py` (97 testova, svi prolaze). Pokretanje:
->   `.venv/bin/python -m pytest`, odnosno `pip install -e ".[dev]"` za novo
->   okruženje.
+> - **Testovi**: `tests/test_keys.py`, `tests/test_signatures.py`,
+>   `tests/test_hybrid.py`, `tests/test_primitives.py` (zvanični test vektori)
+>   i `tests/test_reference_compat.py` (poređenje sa bibliotekom). Pokretanje:
+>   `pytest`, odnosno `pip install -e ".[dev]"` za novo okruženje.
 > - **Poznato ograničenje**: potpis stoji u paketu nešifrovan, kako je u
 >   specifikaciji traženo. Zato neko ko ima javni ključ pošiljaoca može
 >   provjeriti da li paket sadrži dokument koji već pretpostavlja. Ako je to
@@ -67,6 +76,13 @@ ali tijela funkcija još nemaju implementacionu logiku.
 > biblioteke se koriste samo `hashlib` i `os.urandom`. `cryptography` je ostala
 > samo u testovima, kao referenca za ispravnost (`test_reference_compat.py`) i
 > brzinu (`tests/speed_comparison.py`).
+>
+> **Ubrzanje** (`primitives/_pool.py`, standardni `concurrent.futures`):
+> AES-GCM za ulaze od 256 KiB i više se računa po dijelovima na svim jezgrima
+> (GHASH dijelova se spaja preko stepena `H`, rezultat je bajt-identičan), a
+> prosti brojevi za RSA se traže na svim jezgrima. Na 10 jezgara: AES-GCM za
+> 1 MiB ~1300 ms → ~150–270 ms, RSA-3072 ključ ~2,4 s → ~0,7 s (medijana),
+> demo sa 1 MiB ~9 s → ~5 s. `DOCCRYPT_WORKERS=1` isključuje paralelni rad.
 
 ## 2. Fajlovi i serijalizacija
 
@@ -158,8 +174,10 @@ ali tijela funkcija još nemaju implementacionu logiku.
   aplikacije kroz dokumentovanu komandu.
 - [ ] U aplikaciji prikazati jasan ishod svake operacije i greške; ne prikazivati
   niti zapisivati privatne ključeve, lozinke ili sadržaj dokumenta.
-- [ ] Dodati demonstracioni tok koji pokazuje odabranu implementaciju u Pythonu:
+- [x] Dodati demonstracioni tok koji pokazuje odabranu implementaciju u Pythonu:
   uspješno slanje/prijem, round-trip provjeru i odbijanje izmijenjenog paketa.
+  *(Urađeno: `doccrypt-demo` / `src/doccrypt/demo.py` — 9 napada, vremena po
+  fazama, izvještaj u `demo-out/results/`.)*
 - [ ] Prikazati dobijene benchmark rezultate u aplikaciji ili izvještaju:
   izmjerena vremena po fazama za više veličina ulaznih dokumenata, uz grafikon
   i sažetak podataka.

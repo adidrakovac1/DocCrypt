@@ -9,10 +9,12 @@ dešifrovanja i provjere potpisa, te benchmarking i prikaz dobijenih rezultata.
 
 | Dio | Stanje |
 | --- | --- |
-| Kriptografija (`crypto/`) | ✅ Vlastita implementacija (čisti Python), testirano |
+| Kriptografija (`crypto/`) | ✅ Vlastita implementacija (čisti Python, bez kripto biblioteka), testirano |
+| Ubrzanje (`crypto/primitives/_pool.py`) | ✅ Paralelni AES-GCM i traženje prostih brojeva na svim jezgrima |
 | Fajlovi i serijalizacija (`files/`) | ✅ Implementirano i testirano |
+| Demo u terminalu (`demo.py`, `doccrypt-demo`) | ✅ Simulacija slanja/prijema, napadi, mjerenje, izvještaj |
 | Benchmark i izvještaji (`benchmark/`, `reports/`) | ⏳ Samo interfejsi |
-| Aplikacija (CLI/GUI) | ⏳ Nije započeto |
+| Aplikacija (puni CLI/GUI) | ⏳ Nije započeto (postoji demo) |
 
 Detaljan spisak preostalog posla je u [`TODO/README.md`](TODO/README.md).
 
@@ -186,30 +188,34 @@ same_key = load_key_pem(pem, "private", password=b"jaka-lozinka")
 
 ```text
 doccrypt/
-├── pyproject.toml
+├── pyproject.toml             # zavisnosti, komanda doccrypt-demo, pytest
 ├── README.md
+├── .gitignore                 # .venv, demo-out/, *.egg-info, keš
 ├── TODO/
 │   └── README.md              # spisak preostalog posla
 ├── src/
 │   └── doccrypt/
 │       ├── __init__.py
+│       ├── demo.py            # doccrypt-demo: simulacija, napadi, mjerenje
 │       ├── crypto/
-│       │   ├── __init__.py
+│       │   ├── __init__.py    # javni API
 │       │   ├── errors.py      # hijerarhija grešaka
 │       │   ├── keys.py        # generisanje, PEM/PKCS#8/SPKI, PBES2
-│       │   ├── models.py
-│       │   ├── hybrid.py
-│       │   ├── signatures.py
+│       │   ├── models.py      # EncryptedPackage
+│       │   ├── hybrid.py      # AES-256-GCM + RSA-OAEP + RSA-PSS
+│       │   ├── signatures.py  # RSA-PSS potpis i provjera
 │       │   └── primitives/    # vlastita implementacija algoritama
-│       │       ├── aes.py     # AES-128/192/256 (FIPS 197), CBC
-│       │       ├── gcm.py     # AES-GCM (NIST SP 800-38D)
-│       │       ├── rsa.py     # prosti brojevi, RSA, OAEP, PSS (RFC 8017)
+│       │       ├── __init__.py
+│       │       ├── aes.py     # AES-128/192/256 (FIPS 197), brzi CTR keystream, CBC
+│       │       ├── gcm.py     # AES-GCM (NIST SP 800-38D), paralelno po dijelovima
+│       │       ├── rsa.py     # prosti brojevi (paralelno), RSA, OAEP, PSS (RFC 8017)
 │       │       ├── asn1.py    # DER enkoder/dekoder
-│       │       └── pem.py     # PEM (RFC 7468)
+│       │       ├── pem.py     # PEM (RFC 7468)
+│       │       └── _pool.py   # zajednički pool procesa, DOCCRYPT_WORKERS
 │       ├── files/
 │       │   ├── __init__.py
-│       │   ├── manager.py
-│       │   └── serialization.py
+│       │   ├── manager.py     # atomaran upis, bez prepisivanja
+│       │   └── serialization.py  # verzionisan JSON + Base64
 │       ├── benchmark/
 │       │   ├── __init__.py
 │       │   ├── models.py
@@ -231,6 +237,10 @@ doccrypt/
     ├── test_reference_compat.py # poređenje sa bibliotekom `cryptography`
     └── speed_comparison.py      # skripta: brzina naše vs. bibliotečke implementacije
 ```
+
+Generisano pri radu (u `.gitignore`): `.venv/`, `demo-out/` (fajlovi i
+izvještaji dema) i `src/doccrypt.egg-info/` (PKG-INFO, SOURCES.txt; pravi ga
+`pip install -e .`).
 
 ## Kriptografski profil
 
@@ -282,6 +292,23 @@ ključ pošiljaoca može zato provjeriti da li paket sadrži dokument koji već
 pretpostavlja. Ako je to problem, rješenje je šifrovati i potpis.
 
 ## Interfejsi modula
+
+### `crypto.primitives`
+
+Niski nivo, vlastita implementacija (javni API iz `doccrypt.crypto` ih koristi
+interno):
+
+- `aes.AES(key)` — `encrypt_block`, `decrypt_block`, `ctr_keystream`;
+  `cbc_encrypt` / `cbc_decrypt` sa PKCS#7.
+- `gcm.gcm_encrypt(key, nonce, data, aad, workers=None)` vraća
+  `(ciphertext, tag)`; `gcm.gcm_decrypt(...)` provjerava tag i baca
+  `AuthenticationError`. `workers=None` bira automatski (sva jezgra za ulaze od
+  256 KiB i više), `workers=1` radi u jednom procesu.
+- `rsa.generate_private_key(bits)`, `oaep_encrypt` / `oaep_decrypt`,
+  `pss_sign` / `pss_verify`, `is_probable_prime`, `generate_prime`.
+- `asn1`, `pem` — DER i PEM za formate ključeva.
+- `_pool` — zajednički pool procesa; varijabla okruženja `DOCCRYPT_WORKERS=1`
+  isključuje paralelni rad, a drugi broj ograničava broj procesa.
 
 ### `crypto.keys`
 
