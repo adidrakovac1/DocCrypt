@@ -46,7 +46,7 @@ def main() -> None:
     args = parser.parse_args()
     n, bits, size = args.repeat, args.key_size, args.size
 
-    print(f"Poređenje: naša implementacija vs. `cryptography` (OpenSSL)")
+    print("Poređenje: naša implementacija vs. `cryptography` (OpenSSL)")
     print(f"Dokument {human(size)}, RSA-{bits}, medijana od {n} ponavljanja\n")
 
     ours = our_rsa.generate_private_key(bits)
@@ -56,7 +56,8 @@ def main() -> None:
 
     doc = os.urandom(size)
     key, nonce = os.urandom(32), os.urandom(12)
-    ct, tag = gcm_encrypt(key, nonce, doc)
+    ct, tag = gcm_encrypt(key, nonce, doc)  # also starts the worker pool
+    cores = os.cpu_count() or 1
     wrapped = oaep_ct = our_rsa.oaep_encrypt(ours_pub, key)
     sig = our_rsa.pss_sign(ours, doc)
 
@@ -65,10 +66,16 @@ def main() -> None:
          lambda: our_rsa.generate_private_key(bits),
          lambda: ref_rsa.generate_private_key(public_exponent=65537, key_size=bits),
          max(1, n // 2)),
-        ("AES-256-GCM enkripcija",
+        ("AES-256-GCM enkr. (1 proces)",
+         lambda: gcm_encrypt(key, nonce, doc, workers=1),
+         lambda: AESGCM(key).encrypt(nonce, doc, None), n),
+        (f"AES-256-GCM enkr. ({cores} jezgara)",
          lambda: gcm_encrypt(key, nonce, doc),
          lambda: AESGCM(key).encrypt(nonce, doc, None), n),
-        ("AES-256-GCM dekripcija",
+        ("AES-256-GCM dekr. (1 proces)",
+         lambda: gcm_decrypt(key, nonce, ct, tag, workers=1),
+         lambda: AESGCM(key).decrypt(nonce, ct + tag, None), n),
+        (f"AES-256-GCM dekr. ({cores} jezgara)",
          lambda: gcm_decrypt(key, nonce, ct, tag),
          lambda: AESGCM(key).decrypt(nonce, ct + tag, None), n),
         ("RSA-OAEP omotavanje ključa",
@@ -85,13 +92,13 @@ def main() -> None:
          lambda: ref_pub.verify(sig, doc, PSS, hashes.SHA256()), n),
     ]
 
-    print(f"{'Operacija':<30} {'Naša (ms)':>12} {'Biblioteka (ms)':>16} {'Odnos':>9}")
-    print("-" * 70)
+    print(f"{'Operacija':<32} {'Naša (ms)':>12} {'Biblioteka (ms)':>16} {'Odnos':>9}")
+    print("-" * 72)
     for label, our_fn, ref_fn, reps in rows:
         our_ms = median_ms(our_fn, reps)
         ref_ms = median_ms(ref_fn, reps)
         ratio = our_ms / ref_ms if ref_ms > 0 else float("inf")
-        print(f"{label:<30} {our_ms:12.2f} {ref_ms:16.3f} {ratio:8.0f}×")
+        print(f"{label:<32} {our_ms:12.2f} {ref_ms:16.3f} {ratio:8.0f}×")
 
 
 if __name__ == "__main__":

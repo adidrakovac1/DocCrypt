@@ -162,6 +162,53 @@ class AES:
               | (sbox[(s1 >> 8) & 255] << 8) | sbox[s2 & 255]) ^ rk[k + 3]
         return (c0 << 96) | (c1 << 64) | (c2 << 32) | c3
 
+    def ctr_keystream(self, prefix: int, first_counter: int, nblocks: int) -> bytes:
+        """Keystream for counter blocks ``prefix | ctr`` (32-bit counter).
+
+        Same result as calling :meth:`encrypt_int` per block, but faster:
+        in counter mode the first three state words are identical for every
+        block, so 12 of the 16 first-round table lookups are done only once,
+        and all tables and round keys are kept in local variables.
+        """
+        te0, te1, te2, te3, sb = _TE0, _TE1, _TE2, _TE3, SBOX
+        rk, rounds = self._rk, self.rounds
+        middle = [tuple(rk[4 * r : 4 * r + 4]) for r in range(2, rounds)]
+        f0, f1, f2, f3 = rk[4 * rounds : 4 * rounds + 4]
+        s0 = ((prefix >> 96) & _M32) ^ rk[0]
+        s1 = ((prefix >> 64) & _M32) ^ rk[1]
+        s2 = ((prefix >> 32) & _M32) ^ rk[2]
+        c0 = te0[s0 >> 24] ^ te1[(s1 >> 16) & 255] ^ te2[(s2 >> 8) & 255] ^ rk[4]
+        c1 = te0[s1 >> 24] ^ te1[(s2 >> 16) & 255] ^ te3[s0 & 255] ^ rk[5]
+        c2 = te0[s2 >> 24] ^ te2[(s0 >> 8) & 255] ^ te3[s1 & 255] ^ rk[6]
+        c3 = te1[(s0 >> 16) & 255] ^ te2[(s1 >> 8) & 255] ^ te3[s2 & 255] ^ rk[7]
+        r3 = rk[3]
+        out = []
+        append = out.append
+        for ctr in range(first_counter, first_counter + nblocks):
+            s3 = (ctr & _M32) ^ r3
+            a0 = c0 ^ te3[s3 & 255]
+            a1 = c1 ^ te2[(s3 >> 8) & 255]
+            a2 = c2 ^ te1[(s3 >> 16) & 255]
+            a3 = c3 ^ te0[s3 >> 24]
+            for k0, k1, k2, k3 in middle:
+                a0, a1, a2, a3 = (
+                    te0[a0 >> 24] ^ te1[(a1 >> 16) & 255] ^ te2[(a2 >> 8) & 255] ^ te3[a3 & 255] ^ k0,
+                    te0[a1 >> 24] ^ te1[(a2 >> 16) & 255] ^ te2[(a3 >> 8) & 255] ^ te3[a0 & 255] ^ k1,
+                    te0[a2 >> 24] ^ te1[(a3 >> 16) & 255] ^ te2[(a0 >> 8) & 255] ^ te3[a1 & 255] ^ k2,
+                    te0[a3 >> 24] ^ te1[(a0 >> 16) & 255] ^ te2[(a1 >> 8) & 255] ^ te3[a2 & 255] ^ k3,
+                )
+            append(bytes((
+                sb[a0 >> 24] ^ (f0 >> 24), sb[(a1 >> 16) & 255] ^ ((f0 >> 16) & 255),
+                sb[(a2 >> 8) & 255] ^ ((f0 >> 8) & 255), sb[a3 & 255] ^ (f0 & 255),
+                sb[a1 >> 24] ^ (f1 >> 24), sb[(a2 >> 16) & 255] ^ ((f1 >> 16) & 255),
+                sb[(a3 >> 8) & 255] ^ ((f1 >> 8) & 255), sb[a0 & 255] ^ (f1 & 255),
+                sb[a2 >> 24] ^ (f2 >> 24), sb[(a3 >> 16) & 255] ^ ((f2 >> 16) & 255),
+                sb[(a0 >> 8) & 255] ^ ((f2 >> 8) & 255), sb[a1 & 255] ^ (f2 & 255),
+                sb[a3 >> 24] ^ (f3 >> 24), sb[(a0 >> 16) & 255] ^ ((f3 >> 16) & 255),
+                sb[(a1 >> 8) & 255] ^ ((f3 >> 8) & 255), sb[a2 & 255] ^ (f3 & 255),
+            )))
+        return b"".join(out)
+
     def encrypt_block(self, block: bytes) -> bytes:
         if len(block) != 16:
             raise ValueError("AES block must be 16 bytes")

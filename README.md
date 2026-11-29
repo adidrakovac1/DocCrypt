@@ -128,7 +128,7 @@ Sa aktiviranim virtualnim okruženjem pokreni testove:
 pytest
 ```
 
-Očekivani ishod je da svi testovi prođu (trenutno 304). Virtualno okruženje se
+Očekivani ishod je da svi testovi prođu (trenutno 325). Virtualno okruženje se
 gasi komandom `deactivate`, a pri svakom novom terminalu ponovo se aktivira
 (`source .venv/bin/activate` na macOS/Linuxu, `.venv\Scripts\Activate.ps1` na
 Windowsu).
@@ -245,8 +245,18 @@ biblioteke.
 > [!WARNING]
 > Implementacija je pisana radi razumijevanja i ispravnosti, ne radi otpornosti
 > na side-channel napade: Python aritmetika i pretrage tabela nisu
-> konstantnog vremena. Uz to je čisti Python oko 6000 puta sporiji od OpenSSL-a
-> za AES-GCM (≈1,5 s po MiB). Za produkciju koristiti provjerenu biblioteku.
+> konstantnog vremena. Uz to je čisti Python mnogo sporiji od OpenSSL-a (za
+> AES-GCM ≈1,3 s po MiB u jednom procesu). Za produkciju koristiti provjerenu
+> biblioteku.
+
+**Paralelno računanje.** Da bi bilo brže, AES-GCM za dokumente od 256 KiB i
+više dijeli posao na sva jezgra procesora (CTR blokovi su nezavisni, a GHASH
+dijelova se spaja preko stepena `H`), a prosti brojevi za RSA ključ se traže
+istovremeno na svim jezgrima. Rezultat je bajt-identičan radu u jednom procesu.
+Na 10 jezgara: AES-GCM za 1 MiB ~150–270 ms umjesto ~1300 ms, RSA-3072 ključ
+~0,7 s umjesto ~2,4 s (medijana). Koristi se samo standardni
+`concurrent.futures`; `DOCCRYPT_WORKERS=1` isključuje paralelni rad, a drugi
+broj ograničava broj procesa.
 
 - RSA ključevi su podrazumijevano 3072 bita. Ključevi manji od 2048 bita se
   odbijaju i pri generisanju i pri učitavanju (2048 je dozvoljen radi brzine

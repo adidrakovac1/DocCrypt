@@ -13,6 +13,8 @@ import math
 import os
 from dataclasses import dataclass
 
+from doccrypt.crypto.primitives import _pool
+
 HASH_LEN = 32  # SHA-256
 PSS_SALT_LEN = HASH_LEN
 PUBLIC_EXPONENT = 65537
@@ -141,6 +143,47 @@ def generate_prime(bits: int, e: int = PUBLIC_EXPONENT) -> int:
             return candidate
 
 
+#: Candidates each worker tests per round of the parallel prime search.
+_PRIME_BATCH = 200
+
+
+def _prime_batch(bits: int, e: int, tries: int) -> list[int]:
+    """Test ``tries`` random candidates; return every prime found."""
+    top = 0b11 << (bits - 2)
+    nbytes = (bits + 7) // 8
+    rounds = _miller_rabin_rounds(bits)
+    found = []
+    for _ in range(tries):
+        candidate = (int.from_bytes(os.urandom(nbytes), "big") >> (8 * nbytes - bits)) | top | 1
+        if (math.gcd(candidate, _SMALL_PRIMES_PRODUCT) == 1
+                and math.gcd(e, candidate - 1) == 1
+                and is_probable_prime(candidate, rounds)):
+            found.append(candidate)
+    return found
+
+
+def _generate_primes(bits: int, count: int, e: int) -> list[int]:
+    """``count`` independent random primes, searched on all CPU cores if possible.
+
+    Each worker tests its own fresh random candidates, so the primes are as
+    random as in the single-process search; only the wall-clock time changes.
+    """
+    primes: list[int] = []
+    workers = _pool.max_workers()
+    while len(primes) < count:
+        batches = None
+        if bits >= 512 and _pool.is_available():
+            batches = _pool.run_parallel(
+                _prime_batch, [bits] * workers, [e] * workers, [_PRIME_BATCH] * workers
+            )
+        if batches is None:  # single process
+            primes.append(generate_prime(bits, e))
+            continue
+        for batch in batches:
+            primes.extend(batch)
+    return primes[:count]
+
+
 def generate_private_key(bits: int, e: int = PUBLIC_EXPONENT) -> RSAPrivateKey:
     """Generate an RSA key with a modulus of exactly ``bits`` bits.
 
@@ -151,8 +194,7 @@ def generate_private_key(bits: int, e: int = PUBLIC_EXPONENT) -> RSAPrivateKey:
         raise ValueError("RSA modulus size must be an even number >= 64")
     half = bits // 2
     while True:
-        p = generate_prime(half, e)
-        q = generate_prime(half, e)
+        p, q = _generate_primes(half, 2, e)
         # FIPS 186-5: |p - q| > 2^(nlen/2 - 100) so that n cannot be factored
         # by searching near sqrt(n).
         if abs(p - q) <= 1 << max(half - 100, 0):

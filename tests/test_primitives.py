@@ -123,6 +123,45 @@ def test_gcm_detects_any_change(what):
         gcm_decrypt(**args)
 
 
+@pytest.mark.parametrize("size", [0, 1, 16, 64 * 1024, 200_003, 300_000])
+@pytest.mark.parametrize("workers", [2, 3, 5])
+def test_gcm_parallel_matches_single_process(size, workers):
+    key, nonce, aad = os.urandom(32), os.urandom(12), b"aad"
+    data = os.urandom(size)
+    single = gcm_encrypt(key, nonce, data, aad, workers=1)
+    assert gcm_encrypt(key, nonce, data, aad, workers=workers) == single
+    assert gcm_decrypt(key, nonce, *single, aad, workers=workers) == data
+
+
+def test_gcm_parallel_rejects_tampering():
+    key, nonce = os.urandom(32), os.urandom(12)
+    ciphertext, tag = gcm_encrypt(key, nonce, os.urandom(300_000), workers=4)
+    tampered = ciphertext[:150_000] + bytes([ciphertext[150_000] ^ 1]) + ciphertext[150_001:]
+    with pytest.raises(AuthenticationError):
+        gcm_decrypt(key, nonce, tampered, tag, workers=4)
+
+
+def test_gcm_workers_env_variable(monkeypatch):
+    from doccrypt.crypto.primitives import gcm
+
+    monkeypatch.setenv("DOCCRYPT_WORKERS", "1")
+    assert gcm._worker_count(10 * 1024 * 1024, None) == 1
+    monkeypatch.delenv("DOCCRYPT_WORKERS")
+    assert gcm._worker_count(1000, None) == 1  # small inputs stay single-process
+    assert gcm._worker_count(10 * 1024 * 1024, 4) == 4
+
+
+def test_ctr_keystream_matches_block_encryption():
+    cipher = AES(os.urandom(32))
+    prefix = int.from_bytes(os.urandom(12), "big") << 32
+    expected = b"".join(
+        cipher.encrypt_int(prefix | ((0xFFFFFFFE + i) & 0xFFFFFFFF)).to_bytes(16, "big")
+        for i in range(4)
+    )
+    # Counter wraps around 2^32 exactly like inc32 in SP 800-38D.
+    assert cipher.ctr_keystream(prefix, 0xFFFFFFFE, 4) == expected
+
+
 def test_gcm_rejects_other_nonce_sizes():
     with pytest.raises(ValueError):
         gcm_encrypt(bytes(32), bytes(16), b"x")

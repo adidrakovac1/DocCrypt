@@ -83,11 +83,14 @@ ali tijela funkcija još nemaju implementacionu logiku.
   pozivaocu; ne vraćati uspješan rezultat za neispravne podatke.
 - [ ] *(Opcionalno, ako bude potrebno za velike fajlove)* Uvesti binarni
   format paketa kao verziju 2: kratko JSON zaglavlje sa metapodacima, a iza
-  njega sirovi ciphertext bez Base64. Mjerenja u demu pokazuju da Base64 + JSON
-  zapis/učitavanje traje ~2,5× duže od cijele kriptografije (10 MiB: ~61 ms
-  naspram ~27 ms) i povećava paket za 33%. Očekivano ubrzanje zapisa/učitavanja
-  je 3–5×. Mana: format više nije čitljiv kao tekst. Verziju 1 (JSON) zadržati
-  zbog kompatibilnosti.
+  njega sirovi ciphertext bez Base64. Mana: format više nije čitljiv kao tekst.
+  Verziju 1 (JSON) zadržati zbog kompatibilnosti.
+  **Ažurirano:** dok je kriptografija išla preko biblioteke, Base64 + JSON je
+  trajao ~2,5× duže od nje. Otkako je kriptografija vlastita (čisti Python),
+  zapis/učitavanje je samo ~0,2% ukupnog vremena (1 MiB: ~7 ms od ~3 s), pa
+  binarni format **ne bi primjetno ubrzao** rad. Ima smisla samo ako zatreba
+  manji paket (~25% manje). Za brzinu je umjesto toga uvedeno paralelno
+  računanje AES-GCM-a i traženja prostih brojeva.
 
 > [!NOTE]
 > **Rezime — fajlovi i serijalizacija** (`src/doccrypt/files/`)
