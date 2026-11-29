@@ -1,0 +1,36 @@
+"""Smoke test: the terminal demo completes and rejects every attack."""
+
+from __future__ import annotations
+
+from doccrypt.demo import main
+
+
+def _run(workdir, *extra):
+    return main(["--size", "4KiB", "--key-size", "2048", "--workdir", str(workdir), *extra])
+
+
+def test_demo_runs_successfully(tmp_path, capsys):
+    code = _run(tmp_path, "--no-report")
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "svi napadi odbijeni" in out
+    assert "PRIHVAĆEN" not in out
+    assert (tmp_path / "bob" / "primljeno.bin").exists()
+    assert not (tmp_path / "eve" / "izlaz.bin").exists()
+    assert not (tmp_path / "results").exists()
+
+
+def test_each_run_writes_new_report(tmp_path):
+    assert _run(tmp_path) == 0
+    assert _run(tmp_path) == 0
+
+    reports = sorted((tmp_path / "results").glob("rezultat-*.txt"))
+    assert len(reports) == 2
+    text = reports[0].read_text("utf-8")
+    assert "4.0 KiB (4096 B)" in text
+    assert "AES-256-GCM" in text
+    assert "RSA-OAEP-SHA256 (RSA-2048)" in text
+    assert "RSA-PSS-SHA256 (RSA-2048)" in text
+    assert "Enkripcija" in text and "Dekripcija" in text
+    assert text.count("[ODBIJEN]") == 9
+    assert "svi napadi odbijeni" in text

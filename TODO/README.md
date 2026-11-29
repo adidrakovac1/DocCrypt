@@ -74,6 +74,13 @@ ali tijela funkcija još nemaju implementacionu logiku.
   verzionisan i odbija nepoznate algoritme, a ne da ih tiho pretpostavlja.
 - [x] Osigurati da greške pri čitanju, pisanju i dekodiranju budu prijavljene
   pozivaocu; ne vraćati uspješan rezultat za neispravne podatke.
+- [ ] *(Opcionalno, ako bude potrebno za velike fajlove)* Uvesti binarni
+  format paketa kao verziju 2: kratko JSON zaglavlje sa metapodacima, a iza
+  njega sirovi ciphertext bez Base64. Mjerenja u demu pokazuju da Base64 + JSON
+  zapis/učitavanje traje ~2,5× duže od cijele kriptografije (10 MiB: ~61 ms
+  naspram ~27 ms) i povećava paket za 33%. Očekivano ubrzanje zapisa/učitavanja
+  je 3–5×. Mana: format više nije čitljiv kao tekst. Verziju 1 (JSON) zadržati
+  zbog kompatibilnosti.
 
 > [!NOTE]
 > **Rezime — fajlovi i serijalizacija** (`src/doccrypt/files/`)

@@ -129,6 +129,26 @@ gasi komandom `deactivate`, a pri svakom novom terminalu ponovo se aktivira
 (`source .venv/bin/activate` na macOS/Linuxu, `.venv\Scripts\Activate.ps1` na
 Windowsu).
 
+## Demo u terminalu
+
+Simulacija cijelog toka: Alice šalje Bobu dokument od nasumičnih bajtova, Bob ga
+prima i provjerava, a zatim se pokušava niz napada (izmjena paketa, pogrešni
+ključevi, lažni pošiljalac, nepoznata verzija/algoritam). Svi moraju biti
+odbijeni bez izlaznog fajla.
+
+```bash
+doccrypt-demo                         # ili: python -m doccrypt.demo
+doccrypt-demo --size 5MiB --key-size 4096
+doccrypt-demo --workdir drugi-folder  # drugi radni folder (default demo-out)
+doccrypt-demo --no-report             # bez zapisa izvještaja
+```
+
+Fajlovi simulacije (ključevi, paket, izlaz) idu u `demo-out/`, a svako
+pokretanje pravi novi izvještaj `demo-out/results/rezultat-<datum-vrijeme>.txt`
+sa veličinom dokumenta, korištenim protokolima (AES-256-GCM, RSA-OAEP-SHA256,
+RSA-PSS-SHA256), vremenima i ishodom svakog napada. Folder `demo-out/` je u
+`.gitignore`.
+
 ## Korištenje (kriptografski API)
 
 Aplikacija još nema korisnički interfejs, ali je kriptografski dio upotrebljiv
