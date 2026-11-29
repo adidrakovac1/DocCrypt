@@ -6,24 +6,60 @@ ali tijela funkcija još nemaju implementacionu logiku.
 
 ## 1. Kriptografija
 
-- [ ] Implementirati `generate_rsa_keypair` u `src/doccrypt/crypto/keys.py`:
+- [x] Implementirati `generate_rsa_keypair` u `src/doccrypt/crypto/keys.py`:
   generisati RSA privatni/javni ključ i odbiti nesigurne veličine ključa.
-- [ ] Implementirati `export_key_pem` i `load_key_pem`:
+- [x] Implementirati `export_key_pem` i `load_key_pem`:
   podržati javne i privatne PEM ključeve, šifrovanje privatnog ključa lozinkom,
   provjeru tipa ključa i jasne greške za neispravan PEM ili lozinku.
-- [ ] Implementirati `sign_document` i `verify_signature` u
+- [x] Implementirati `sign_document` i `verify_signature` u
   `src/doccrypt/crypto/signatures.py` koristeći RSA-PSS sa SHA-256.
-- [ ] Implementirati `encrypt_document_hybrid` u
+- [x] Implementirati `encrypt_document_hybrid` u
   `src/doccrypt/crypto/hybrid.py`: generisati svjež AES-256 ključ i nonce,
   šifrovati AES-GCM-om, potpisati originalne bajtove i omotati AES ključ
   RSA-OAEP/SHA-256 algoritmom.
-- [ ] Implementirati `decrypt_document_hybrid`: provjeriti verziju i strukturu
+- [x] Implementirati `decrypt_document_hybrid`: provjeriti verziju i strukturu
   paketa, odmotati AES ključ, autentikovati AES-GCM sadržaj i provjeriti potpis.
   Ne vratiti niti zapisati dokument ako bilo koja provjera ne uspije.
-- [ ] Definisati i dosljedno koristiti ponašanje grešaka za nevažeći tag,
+- [x] Definisati i dosljedno koristiti ponašanje grešaka za nevažeći tag,
   potpis, neispravne ključeve i nepodržanu verziju paketa.
-- [ ] Razmotriti vezivanje metapodataka paketa kao AES-GCM associated data kako
+- [x] Razmotriti vezivanje metapodataka paketa kao AES-GCM associated data kako
   bi se i oni kriptografski autentikovali.
+
+> [!NOTE]
+> **Rezime — kako je urađena kriptografija** (`src/doccrypt/crypto/`)
+>
+> - **`keys.py`**: generisanje RSA ključeva; podrazumijevana veličina je 3072
+>   bita, a ključevi manji od 2048 ili veći od 16384 bita se odbijaju.
+>   Ključevi se izvoze i učitavaju kao PEM; privatni ključ (PKCS#8) može biti
+>   šifrovan lozinkom. Pri učitavanju se provjerava tip ključa
+>   (privatni/javni), da je ključ RSA i da nije preslab.
+> - **`signatures.py`**: potpisivanje RSA-PSS sa SHA-256. `verify_signature`
+>   vraća `False` za neispravan ili pokvaren potpis; za pogrešnu vrstu ključa
+>   baca grešku.
+> - **`hybrid.py`**:
+>   - *Šifrovanje*: za svaki dokument nov AES-256 ključ i 96-bitni nonce,
+>     sadržaj se šifruje AES-GCM-om, originalni bajtovi se potpisuju, a AES
+>     ključ se omotava RSA-OAEP/SHA-256.
+>   - *Dešifrovanje* ide redom: provjera verzije i strukture paketa (tipovi i
+>     dužine polja), odmotavanje AES ključa, provjera GCM taga, pa provjera
+>     potpisa. Dokument se vraća tek kad sve provjere prođu.
+>   - Verzija paketa i nazivi algoritama ulaze u AES-GCM kao associated data,
+>     pa su i oni zaštićeni od izmjene.
+> - **`errors.py`**: zajednička hijerarhija grešaka sa baznom klasom
+>   `DocCryptError`:
+>   - `InvalidKeyError`, `MalformedPackageError` i `UnsupportedVersionError`
+>     su ujedno i `ValueError`.
+>   - `SignatureVerificationError` je ujedno i `InvalidSignature`.
+>   - `DecryptionError` pokriva i pogrešnog primaoca i pokvaren tag, sa istom
+>     porukom, da napadač ne može saznati koja provjera je pala.
+> - **Testovi**: `tests/test_keys.py`, `tests/test_signatures.py` i
+>   `tests/test_hybrid.py` (97 testova, svi prolaze). Pokretanje:
+>   `.venv/bin/python -m pytest`, odnosno `pip install -e ".[dev]"` za novo
+>   okruženje.
+> - **Poznato ograničenje**: potpis stoji u paketu nešifrovan, kako je u
+>   specifikaciji traženo. Zato neko ko ima javni ključ pošiljaoca može
+>   provjeriti da li paket sadrži dokument koji već pretpostavlja. Ako je to
+>   problem, rješenje je šifrovati i potpis.
 
 ## 2. Fajlovi i serijalizacija
 
@@ -59,11 +95,11 @@ ali tijela funkcija još nemaju implementacionu logiku.
 
 ## 4. Testovi i sigurnosne provjere
 
-- [ ] Dodati `tests/` testove za generisanje, PEM izvoz/učitavanje i nevažeće
+- [x] Dodati `tests/` testove za generisanje, PEM izvoz/učitavanje i nevažeće
   kombinacije ključeva/lozinki.
-- [ ] Testirati potpisivanje: uspješan potpis, izmijenjen dokument, izmijenjen
+- [x] Testirati potpisivanje: uspješan potpis, izmijenjen dokument, izmijenjen
   potpis i pogrešan javni ključ.
-- [ ] Testirati hibridni tok: prazan i običan dokument, pogrešan primalac,
+- [x] Testirati hibridni tok: prazan i običan dokument, pogrešan primalac,
   izmijenjen ciphertext/tag/potpis, nevažeći nonce i nepodržana verzija.
 - [ ] Testirati serijalizaciju round-tripom i slučajevima neispravnog JSON-a,
   Base64-a, nedostajućih polja i pogrešnih tipova.

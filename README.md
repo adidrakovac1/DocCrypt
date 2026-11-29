@@ -1,9 +1,162 @@
-# DocCrypt — projektni kostur
+# DocCrypt
 
 DocCrypt je aplikacija za sigurno slanje dokumenata
 hibridnom enkripcijom, digitalnim potpisom i benchmarkingom. Cilj je izraditi pokretljivu
 aplikaciju koja demonstrira cijeli tok šifrovanja, slanja/pakovanja,
 dešifrovanja i provjere potpisa, te benchmarking i prikaz dobijenih rezultata.
+
+## Status
+
+| Dio | Stanje |
+| --- | --- |
+| Kriptografija (`crypto/`) | ✅ Implementirano i testirano |
+| Fajlovi i serijalizacija (`files/`) | ⏳ Samo interfejsi |
+| Benchmark i izvještaji (`benchmark/`, `reports/`) | ⏳ Samo interfejsi |
+| Aplikacija (CLI/GUI) | ⏳ Nije započeto |
+
+Detaljan spisak preostalog posla je u [`TODO/README.md`](TODO/README.md).
+
+## Instalacija
+
+### Šta je potrebno
+
+- **Python 3.11 ili noviji** (projekat je testiran na Python 3.15).
+- **Git** za kloniranje repozitorija.
+- Python paketi `cryptography`, `matplotlib` i `seaborn` (i `pytest` za
+  testove). Instaliraju se automatski kroz `pip`, kako je opisano ispod. Za sve
+  tri platforme postoje gotovi paketi, pa kompajler nije potreban.
+
+### macOS
+
+1. Instaliraj [Homebrew](https://brew.sh) ako ga nemaš, pa Python i Git:
+
+   ```bash
+   brew install python git
+   ```
+
+   Alternativa: instaler sa [python.org](https://www.python.org/downloads/macos/).
+
+2. Kloniraj projekat, napravi virtualno okruženje i instaliraj zavisnosti:
+
+   ```bash
+   git clone <url-repozitorija> doccrypt
+   cd doccrypt
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -e ".[dev]"
+   ```
+
+### Linux
+
+1. Instaliraj Python, modul za virtualna okruženja i Git:
+
+   ```bash
+   # Debian / Ubuntu
+   sudo apt update
+   sudo apt install python3 python3-venv python3-pip git
+
+   # Fedora
+   sudo dnf install python3 python3-pip git
+
+   # Arch
+   sudo pacman -S python python-pip git
+   ```
+
+   Provjeri da je verzija 3.11 ili novija: `python3 --version`. Ako je
+   starija, instaliraj noviju verziju preko distribucije, `pyenv` ili `uv`.
+
+2. Kloniraj projekat, napravi virtualno okruženje i instaliraj zavisnosti:
+
+   ```bash
+   git clone <url-repozitorija> doccrypt
+   cd doccrypt
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -e ".[dev]"
+   ```
+
+### Windows
+
+1. Instaliraj Python sa [python.org](https://www.python.org/downloads/windows/)
+   i u instaleru označi **"Add python.exe to PATH"**. Instaliraj i
+   [Git for Windows](https://git-scm.com/download/win).
+
+   Alternativa preko `winget` (PowerShell):
+
+   ```powershell
+   winget install Python.Python.3.12 Git.Git
+   ```
+
+2. Kloniraj projekat, napravi virtualno okruženje i instaliraj zavisnosti
+   (PowerShell):
+
+   ```powershell
+   git clone <url-repozitorija> doccrypt
+   cd doccrypt
+   py -m venv .venv
+   .venv\Scripts\Activate.ps1
+   pip install -e ".[dev]"
+   ```
+
+   U Command Promptu (`cmd`) aktivacija je `.venv\Scripts\activate.bat`.
+
+   Ako PowerShell odbije pokretanje skripte za aktivaciju, jednom pokreni:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+   ```
+
+### Alternativa: `uv` (sve platforme)
+
+Ako koristiš [uv](https://docs.astral.sh/uv/), on sam preuzme odgovarajući
+Python i napravi okruženje:
+
+```bash
+uv venv
+uv pip install -e ".[dev]"
+```
+
+### Provjera instalacije
+
+Sa aktiviranim virtualnim okruženjem pokreni testove:
+
+```bash
+pytest
+```
+
+Očekivani ishod je da svi testovi prođu (trenutno 97). Virtualno okruženje se
+gasi komandom `deactivate`, a pri svakom novom terminalu ponovo se aktivira
+(`source .venv/bin/activate` na macOS/Linuxu, `.venv\Scripts\Activate.ps1` na
+Windowsu).
+
+## Korištenje (kriptografski API)
+
+Aplikacija još nema korisnički interfejs, ali je kriptografski dio upotrebljiv
+kao Python biblioteka:
+
+```python
+from doccrypt.crypto import (
+    decrypt_document_hybrid,
+    encrypt_document_hybrid,
+    export_key_pem,
+    generate_rsa_keypair,
+    load_key_pem,
+)
+
+sender_private, sender_public = generate_rsa_keypair()
+recipient_private, recipient_public = generate_rsa_keypair()
+
+# Pošiljalac: potpis + šifrovanje za primaoca
+package = encrypt_document_hybrid(b"tajni dokument", recipient_public, sender_private)
+
+# Primalac: dešifrovanje + provjera potpisa
+document = decrypt_document_hybrid(package, recipient_private, sender_public)
+assert document == b"tajni dokument"
+
+# Čuvanje privatnog ključa zaštićenog lozinkom
+pem = export_key_pem(recipient_private, password=b"jaka-lozinka")
+same_key = load_key_pem(pem, "private", password=b"jaka-lozinka")
+```
 
 ## Struktura projekta
 
@@ -11,11 +164,14 @@ dešifrovanja i provjere potpisa, te benchmarking i prikaz dobijenih rezultata.
 doccrypt/
 ├── pyproject.toml
 ├── README.md
+├── TODO/
+│   └── README.md              # spisak preostalog posla
 ├── src/
 │   └── doccrypt/
 │       ├── __init__.py
 │       ├── crypto/
 │       │   ├── __init__.py
+│       │   ├── errors.py      # hijerarhija grešaka
 │       │   ├── keys.py
 │       │   ├── models.py
 │       │   ├── hybrid.py
@@ -33,48 +189,80 @@ doccrypt/
 │           ├── plots.py
 │           └── summary.py
 └── tests/
-    └── (testovi za interfejse i kasnije implementacije)
+    ├── conftest.py            # zajednički ključevi i dokumenti za testove
+    ├── test_keys.py
+    ├── test_signatures.py
+    └── test_hybrid.py
 ```
 
 ## Kriptografski profil
 
-- Generisati RSA ključeve od najmanje 3072 bita.
-- Enkriptovati dokument simetrično pomoću AES-256-GCM; GCM tag služi za
-  provjeru integriteta i autentikaciju šifrovanog sadržaja.
-- Enkriptovati AES ključ za primaoca pomoću RSA-OAEP sa SHA-256.
-- Potpisati originalne bajtove dokumenta RSA-PSS sa SHA-256. Primalac prvo
+- RSA ključevi su podrazumijevano 3072 bita. Ključevi manji od 2048 bita se
+  odbijaju i pri generisanju i pri učitavanju (2048 je dozvoljen radi brzine
+  testova; za stvarnu upotrebu koristiti 3072 ili više).
+- Dokument se enkriptuje simetrično pomoću AES-256-GCM sa novim ključem i
+  96-bitnim nonce-om za svaki dokument; 128-bitni GCM tag služi za provjeru
+  integriteta i autentikaciju šifrovanog sadržaja.
+- Verzija paketa i nazivi algoritama ulaze u AES-GCM kao associated data, pa
+  su i ti metapodaci kriptografski zaštićeni.
+- AES ključ se za primaoca enkriptuje pomoću RSA-OAEP sa SHA-256.
+- Originalni bajtovi dokumenta se potpisuju RSA-PSS sa SHA-256. Primalac prvo
   dekriptuje i provjeri GCM tag, a zatim provjeri potpis pošiljaoca.
 - Privatni ključevi se ne šalju uz paket. PEM izvoz privatnog ključa treba
   zaštititi lozinkom u produkciji; ključevi i lozinke se ne čuvaju u izvještaju.
 
 AES-GCM autentikuje enkriptovani sadržaj, dok digitalni potpis potvrđuje
-identitet pošiljaoca i originalne bajtove dokumenta. U implementaciji treba
-validirati dužinu nonce-a/tag-a, verziju paketa i greške dekodiranja; paket
-sam po sebi ne uspostavlja povjerenje u javni ključ pošiljaoca.
+identitet pošiljaoca i originalne bajtove dokumenta. Paket sam po sebi ne
+uspostavlja povjerenje u javni ključ pošiljaoca; primalac mora unaprijed znati
+pravi javni ključ.
+
+**Poznato ograničenje:** potpis stoji u paketu nešifrovan. Neko ko ima javni
+ključ pošiljaoca može zato provjeriti da li paket sadrži dokument koji već
+pretpostavlja. Ako je to problem, rješenje je šifrovati i potpis.
 
 ## Interfejsi modula
 
 ### `crypto.keys`
 
 - `generate_rsa_keypair(key_size=3072)` vraća privatni i javni RSA ključ.
-- `export_key_pem(key, password=None)` serijalizuje RSA ključ u PEM bajtove.
-  Privatni ključ treba izvoziti šifrovano kada se koristi van testova.
+  Odbija veličine van opsega 2048–16384 bita.
+- `export_key_pem(key, password=None)` serijalizuje RSA ključ u PEM bajtove
+  (privatni kao PKCS#8, javni kao SubjectPublicKeyInfo). Lozinka je dozvoljena
+  samo za privatni ključ.
 - `load_key_pem(pem_data, key_type, password=None)` učitava PEM ključ
-  očekivanog tipa; implementacija treba propagirati greške neispravnog PEM-a,
-  pogrešne lozinke ili neslaganja tipa ključa.
+  očekivanog tipa (`"private"` ili `"public"`) i baca `InvalidKeyError` za
+  neispravan PEM, pogrešnu ili nedostajuću lozinku, ključ koji nije RSA,
+  preslab ključ ili neslaganje tipa.
 
 ### `crypto.hybrid` i `crypto.signatures`
 
-- `encrypt_document_hybrid(...)` potpisuje izvorni dokument, generiše
-  jednokratni AES ključ i nonce, enkriptuje sadržaj AES-GCM-om i omotava AES
-  ključ RSA-OAEP-om primaoca.
-- `decrypt_document_hybrid(...)` vraća dokument samo nakon uspješne
-  autentikacije AES-GCM paketa i provjere potpisa pošiljaoca. Neispravan tag ili
-  potpis treba tretirati kao neuspjeh, nikada kao uspješnu dekripciju.
+- `encrypt_document_hybrid(document, recipient_public_key, sender_private_key)`
+  potpisuje izvorni dokument, generiše jednokratni AES ključ i nonce,
+  enkriptuje sadržaj AES-GCM-om i omotava AES ključ RSA-OAEP-om primaoca.
+- `decrypt_document_hybrid(package, recipient_private_key, sender_public_key)`
+  provjerava redom verziju i strukturu paketa, odmotava AES ključ, provjerava
+  GCM tag pa potpis. Dokument vraća samo ako sve provjere prođu; u suprotnom
+  baca grešku i ne vraća ništa.
 - `sign_document(...)` i `verify_signature(...)` izlažu zasebne interfejse za
-  potpisivanje i provjeru RSA-PSS potpisa.
+  potpisivanje i provjeru RSA-PSS potpisa. `verify_signature` vraća `False` za
+  neispravan potpis.
 - `EncryptedPackage` nosi verziju, RSA-om šifrovani AES ključ, nonce, ciphertext,
   GCM tag i potpis. `ciphertext` i `tag` su odvojeni u transportnom modelu.
+
+### `crypto.errors`
+
+Sve greške nasljeđuju `DocCryptError`, pa se mogu uhvatiti jednom klasom:
+
+| Greška | Kada se javlja | Nasljeđuje i |
+| --- | --- | --- |
+| `InvalidKeyError` | neispravan, preslab ili pogrešan tip ključa, pogrešna lozinka | `ValueError` |
+| `MalformedPackageError` | polja paketa nedostaju, pogrešnog su tipa ili dužine | `ValueError` |
+| `UnsupportedVersionError` | nepoznata verzija paketa | `MalformedPackageError` |
+| `DecryptionError` | pogrešan primalac ili izmijenjen ciphertext/tag/nonce | — |
+| `SignatureVerificationError` | potpis ne odgovara javnom ključu pošiljaoca | `InvalidSignature` |
+
+`DecryptionError` namjerno ima istu poruku za pogrešnog primaoca i pokvaren
+tag, da napadač ne može saznati koja provjera je pala.
 
 ### `files`
 
@@ -90,6 +278,19 @@ to potrebno.
 prosjeka. `plots.py` priprema Matplotlib/Seaborn grafikon, a `summary.py`
 generiše tekstualni sažetak. Mjerenja treba raditi nad istim ulazom i ključevima
 za poredivost, ali ih ne koristiti kao sigurnosni dokaz.
+
+## Testovi
+
+Testovi su u folderu `tests/` i pokreću se komandom `pytest` (sa aktiviranim
+virtualnim okruženjem):
+
+- `test_keys.py`: generisanje ključeva, PEM izvoz i učitavanje, sve pogrešne
+  kombinacije ključa i lozinke.
+- `test_signatures.py`: ispravan potpis, izmijenjen dokument, izmijenjen
+  potpis, pogrešan javni ključ.
+- `test_hybrid.py`: round-trip za prazan, mali i veći dokument, pogrešan
+  primalac, lažni pošiljalac, izmjena svakog polja paketa, nepodržana verzija
+  i pogrešne dužine ili tipovi polja.
 
 ## Tok podataka
 
