@@ -2,21 +2,16 @@
 
 from __future__ import annotations
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import padding
-from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
-
 from doccrypt.crypto.keys import ensure_rsa_key
+from doccrypt.crypto.primitives.rsa import (
+    RSAPrivateKey,
+    RSAPublicKey,
+    pss_sign,
+    pss_verify,
+)
 
-
-def _pss_padding() -> padding.PSS:
-    # A fixed salt length (equal to the digest size) is the common, interoperable
-    # choice and lets verification be strict about it.
-    return padding.PSS(
-        mgf=padding.MGF1(hashes.SHA256()),
-        salt_length=padding.PSS.DIGEST_LENGTH,
-    )
+# PSS parameters: SHA-256, MGF1-SHA-256 and a 32-byte salt (equal to the digest
+# size), the common interoperable choice; verification is strict about it.
 
 
 def sign_document(document: bytes, private_key: RSAPrivateKey) -> bytes:
@@ -37,7 +32,7 @@ def sign_document(document: bytes, private_key: RSAPrivateKey) -> bytes:
     if not isinstance(document, bytes):
         raise TypeError("document must be bytes")
     ensure_rsa_key(private_key, "private")
-    return private_key.sign(document, _pss_padding(), hashes.SHA256())
+    return pss_sign(private_key, document)
 
 
 def verify_signature(
@@ -63,8 +58,4 @@ def verify_signature(
     ensure_rsa_key(public_key, "public")
     if not isinstance(document, bytes) or not isinstance(signature, bytes):
         return False
-    try:
-        public_key.verify(signature, document, _pss_padding(), hashes.SHA256())
-    except InvalidSignature:
-        return False
-    return True
+    return pss_verify(public_key, document, signature)

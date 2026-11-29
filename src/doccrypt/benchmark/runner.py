@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TypeVar
 
-from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
+from doccrypt.crypto.primitives.rsa import RSAPrivateKey, RSAPublicKey
 
 from doccrypt.benchmark.models import BenchmarkResult, PhaseTiming
 

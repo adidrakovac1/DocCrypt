@@ -15,12 +15,6 @@ from __future__ import annotations
 
 import os
 
-from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import padding
-from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
 from doccrypt.crypto.errors import (
     DecryptionError,
     MalformedPackageError,
@@ -29,11 +23,22 @@ from doccrypt.crypto.errors import (
 )
 from doccrypt.crypto.keys import ensure_rsa_key
 from doccrypt.crypto.models import PACKAGE_VERSION, EncryptedPackage
+from doccrypt.crypto.primitives.gcm import (
+    NONCE_SIZE,
+    TAG_SIZE,
+    AuthenticationError,
+    gcm_decrypt,
+    gcm_encrypt,
+)
+from doccrypt.crypto.primitives.rsa import (
+    RSAPrivateKey,
+    RSAPublicKey,
+    oaep_decrypt,
+    oaep_encrypt,
+)
 from doccrypt.crypto.signatures import sign_document, verify_signature
 
 AES_KEY_SIZE = 32  # bytes -> AES-256
-NONCE_SIZE = 12  # bytes -> 96-bit GCM nonce
-TAG_SIZE = 16  # bytes -> 128-bit GCM tag
 
 ALGORITHM_SUITE = "AES-256-GCM+RSA-OAEP-SHA256+RSA-PSS-SHA256"
 
@@ -43,14 +48,6 @@ _DECRYPTION_FAILED = "package could not be decrypted or authenticated"
 
 def _associated_data(version: int) -> bytes:
     return f"doccrypt/v{version}/{ALGORITHM_SUITE}".encode("ascii")
-
-
-def _oaep_padding() -> padding.OAEP:
-    return padding.OAEP(
-        mgf=padding.MGF1(algorithm=hashes.SHA256()),
-        algorithm=hashes.SHA256(),
-        label=None,
-    )
 
 
 def encrypt_document_hybrid(
@@ -82,14 +79,13 @@ def encrypt_document_hybrid(
 
     signature = sign_document(document, sender_private_key)
 
-    aes_key = AESGCM.generate_key(bit_length=AES_KEY_SIZE * 8)
+    aes_key = os.urandom(AES_KEY_SIZE)
     nonce = os.urandom(NONCE_SIZE)
-    sealed = AESGCM(aes_key).encrypt(
-        nonce, document, _associated_data(PACKAGE_VERSION)
+    ciphertext, tag = gcm_encrypt(
+        aes_key, nonce, document, _associated_data(PACKAGE_VERSION)
     )
-    ciphertext, tag = sealed[:-TAG_SIZE], sealed[-TAG_SIZE:]
 
-    encrypted_key = recipient_public_key.encrypt(aes_key, _oaep_padding())
+    encrypted_key = oaep_encrypt(recipient_public_key, aes_key)
 
     return EncryptedPackage(
         encrypted_key=encrypted_key,
@@ -165,29 +161,29 @@ def decrypt_document_hybrid(
         DecryptionError: If the AES key cannot be unwrapped (e.g. wrong
             recipient) or AES-GCM authentication fails (tampered ciphertext,
             tag, nonce, or associated data).
-        SignatureVerificationError: (an ``InvalidSignature``) If the signature
-            does not verify under ``sender_public_key``.
+        SignatureVerificationError: If the signature does not verify under
+            ``sender_public_key``.
     """
     ensure_rsa_key(recipient_private_key, "private")
     ensure_rsa_key(sender_public_key, "public")
     _validate_package(package, recipient_private_key, sender_public_key)
 
     try:
-        aes_key = recipient_private_key.decrypt(
-            package.encrypted_key, _oaep_padding()
-        )
+        aes_key = oaep_decrypt(recipient_private_key, package.encrypted_key)
     except ValueError:
         raise DecryptionError(_DECRYPTION_FAILED) from None
     if len(aes_key) != AES_KEY_SIZE:
         raise DecryptionError(_DECRYPTION_FAILED)
 
     try:
-        document = AESGCM(aes_key).decrypt(
+        document = gcm_decrypt(
+            aes_key,
             package.nonce,
-            package.ciphertext + package.tag,
+            package.ciphertext,
+            package.tag,
             _associated_data(package.version),
         )
-    except InvalidTag:
+    except AuthenticationError:
         raise DecryptionError(_DECRYPTION_FAILED) from None
 
     if not verify_signature(document, package.signature, sender_public_key):

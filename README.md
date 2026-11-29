@@ -9,7 +9,7 @@ dešifrovanja i provjere potpisa, te benchmarking i prikaz dobijenih rezultata.
 
 | Dio | Stanje |
 | --- | --- |
-| Kriptografija (`crypto/`) | ✅ Implementirano i testirano |
+| Kriptografija (`crypto/`) | ✅ Vlastita implementacija (čisti Python), testirano |
 | Fajlovi i serijalizacija (`files/`) | ✅ Implementirano i testirano |
 | Benchmark i izvještaji (`benchmark/`, `reports/`) | ⏳ Samo interfejsi |
 | Aplikacija (CLI/GUI) | ⏳ Nije započeto |
@@ -22,9 +22,13 @@ Detaljan spisak preostalog posla je u [`TODO/README.md`](TODO/README.md).
 
 - **Python 3.11 ili noviji** (projekat je testiran na Python 3.15).
 - **Git** za kloniranje repozitorija.
-- Python paketi `cryptography`, `matplotlib` i `seaborn` (i `pytest` za
-  testove). Instaliraju se automatski kroz `pip`, kako je opisano ispod. Za sve
-  tri platforme postoje gotovi paketi, pa kompajler nije potreban.
+- Python paketi `matplotlib` i `seaborn`, a za testove `pytest` i
+  `cryptography`. Instaliraju se automatski kroz `pip`, kako je opisano ispod.
+  Za sve tri platforme postoje gotovi paketi, pa kompajler nije potreban.
+
+Sama aplikacija ne koristi nijednu kripto biblioteku. `cryptography` je samo
+dev zavisnost, koju testovi koriste kao referencu za poređenje ispravnosti i
+brzine.
 
 ### macOS
 
@@ -124,7 +128,7 @@ Sa aktiviranim virtualnim okruženjem pokreni testove:
 pytest
 ```
 
-Očekivani ishod je da svi testovi prođu (trenutno 217). Virtualno okruženje se
+Očekivani ishod je da svi testovi prođu (trenutno 304). Virtualno okruženje se
 gasi komandom `deactivate`, a pri svakom novom terminalu ponovo se aktivira
 (`source .venv/bin/activate` na macOS/Linuxu, `.venv\Scripts\Activate.ps1` na
 Windowsu).
@@ -138,7 +142,7 @@ odbijeni bez izlaznog fajla.
 
 ```bash
 doccrypt-demo                         # ili: python -m doccrypt.demo
-doccrypt-demo --size 5MiB --key-size 4096
+doccrypt-demo --size 1MiB --key-size 4096
 doccrypt-demo --workdir drugi-folder  # drugi radni folder (default demo-out)
 doccrypt-demo --no-report             # bez zapisa izvještaja
 ```
@@ -192,10 +196,16 @@ doccrypt/
 │       ├── crypto/
 │       │   ├── __init__.py
 │       │   ├── errors.py      # hijerarhija grešaka
-│       │   ├── keys.py
+│       │   ├── keys.py        # generisanje, PEM/PKCS#8/SPKI, PBES2
 │       │   ├── models.py
 │       │   ├── hybrid.py
-│       │   └── signatures.py
+│       │   ├── signatures.py
+│       │   └── primitives/    # vlastita implementacija algoritama
+│       │       ├── aes.py     # AES-128/192/256 (FIPS 197), CBC
+│       │       ├── gcm.py     # AES-GCM (NIST SP 800-38D)
+│       │       ├── rsa.py     # prosti brojevi, RSA, OAEP, PSS (RFC 8017)
+│       │       ├── asn1.py    # DER enkoder/dekoder
+│       │       └── pem.py     # PEM (RFC 7468)
 │       ├── files/
 │       │   ├── __init__.py
 │       │   ├── manager.py
@@ -215,10 +225,28 @@ doccrypt/
     ├── test_hybrid.py
     ├── test_serialization.py
     ├── test_files.py
-    └── test_integration.py
+    ├── test_integration.py
+    ├── test_demo.py
+    ├── test_primitives.py       # zvanični test vektori (FIPS, NIST, RFC)
+    ├── test_reference_compat.py # poređenje sa bibliotekom `cryptography`
+    └── speed_comparison.py      # skripta: brzina naše vs. bibliotečke implementacije
 ```
 
 ## Kriptografski profil
+
+Svi algoritmi su implementirani samostalno u `crypto/primitives/`: AES, GCM,
+CBC, RSA (generisanje prostih brojeva Miller-Rabin testom, CRT, blinding),
+OAEP, PSS, MGF1, ASN.1/DER, PEM i PBES2. Iz standardne biblioteke koriste se
+samo `hashlib` (SHA-256 i PBKDF2-HMAC-SHA256) i `os.urandom` (siguran izvor
+slučajnih brojeva iz operativnog sistema). Formati ključeva su standardni
+(PKCS#8, SubjectPublicKeyInfo, PBES2), pa ih čitaju i OpenSSL i druge
+biblioteke.
+
+> [!WARNING]
+> Implementacija je pisana radi razumijevanja i ispravnosti, ne radi otpornosti
+> na side-channel napade: Python aritmetika i pretrage tabela nisu
+> konstantnog vremena. Uz to je čisti Python oko 6000 puta sporiji od OpenSSL-a
+> za AES-GCM (≈1,5 s po MiB). Za produkciju koristiti provjerenu biblioteku.
 
 - RSA ključevi su podrazumijevano 3072 bita. Ključevi manji od 2048 bita se
   odbijaju i pri generisanju i pri učitavanju (2048 je dozvoljen radi brzine
@@ -282,7 +310,7 @@ Sve greške nasljeđuju `DocCryptError`, pa se mogu uhvatiti jednom klasom:
 | `MalformedPackageError` | polja paketa nedostaju, pogrešnog su tipa ili dužine | `ValueError` |
 | `UnsupportedVersionError` | nepoznata verzija paketa | `MalformedPackageError` |
 | `DecryptionError` | pogrešan primalac ili izmijenjen ciphertext/tag/nonce | — |
-| `SignatureVerificationError` | potpis ne odgovara javnom ključu pošiljaoca | `InvalidSignature` |
+| `SignatureVerificationError` | potpis ne odgovara javnom ključu pošiljaoca | — |
 
 `DecryptionError` namjerno ima istu poruku za pogrešnog primaoca i pokvaren
 tag, da napadač ne može saznati koja provjera je pala.
@@ -326,6 +354,17 @@ virtualnim okruženjem):
   greške upisa.
 - `test_integration.py`: slanje i prijem preko fajlova; izmijenjen paket nikad
   ne proizvodi izlazni dokument.
+- `test_primitives.py`: zvanični test vektori za AES (FIPS 197) i AES-GCM
+  (NIST), Miller-Rabin, OAEP, PSS, DER i PEM.
+- `test_reference_compat.py`: naša implementacija daje bajt-identičan AES,
+  GCM, CBC i PEM kao biblioteka `cryptography`; ključevi, OAEP i PSS rade u
+  oba smjera.
+
+Poređenje brzine sa bibliotekom (nije dio `pytest`-a):
+
+```bash
+python tests/speed_comparison.py --size 1MiB --key-size 3072
+```
 
 ## Tok podataka
 

@@ -5,7 +5,6 @@ from __future__ import annotations
 import dataclasses
 
 import pytest
-from cryptography.exceptions import InvalidSignature
 
 from doccrypt.crypto import (
     PACKAGE_VERSION,
@@ -71,11 +70,6 @@ def test_wrong_recipient_cannot_decrypt(package, sender_keys, other_keys):
 
 def test_wrong_sender_key_fails_signature(package, recipient_keys, other_keys):
     with pytest.raises(SignatureVerificationError):
-        decrypt_document_hybrid(package, recipient_keys[0], other_keys[1])
-
-
-def test_signature_error_is_invalid_signature(package, recipient_keys, other_keys):
-    with pytest.raises(InvalidSignature):
         decrypt_document_hybrid(package, recipient_keys[0], other_keys[1])
 
 

@@ -1,15 +1,12 @@
 """Exception hierarchy shared by all cryptographic operations.
 
 Every error raised deliberately by :mod:`doccrypt.crypto` derives from
-:class:`DocCryptError`, so callers can catch a single base class. The more
-specific classes also inherit from the standard exception the original
-interface promised (``ValueError`` or ``InvalidSignature``) to stay compatible
-with code that catches those.
+:class:`DocCryptError`, so callers can catch a single base class. The
+key, package and version errors also inherit from ``ValueError`` so that code
+catching the standard exception keeps working.
 """
 
 from __future__ import annotations
-
-from cryptography.exceptions import InvalidSignature
 
 
 class DocCryptError(Exception):
@@ -36,5 +33,5 @@ class DecryptionError(DocCryptError):
     """
 
 
-class SignatureVerificationError(DocCryptError, InvalidSignature):
+class SignatureVerificationError(DocCryptError):
     """The decrypted document's signature does not match the sender's key."""

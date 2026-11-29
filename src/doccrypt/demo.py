@@ -2,7 +2,7 @@
 
 Run with::
 
-    python -m doccrypt.demo [--size 1MiB] [--key-size 3072] [--workdir demo-out]
+    python -m doccrypt.demo [--size 256KiB] [--key-size 3072] [--workdir demo-out]
 
 Alice (sender) signs and encrypts a generated document for Bob (recipient)
 through files on disk. Bob receives and verifies it. Then a series of attacks
@@ -126,6 +126,7 @@ def write_report(
         f"  Razmjena ključa:     {ALGORITHMS['key_wrap']} (RSA-{key_size})",
         f"  Digitalni potpis:    {ALGORITHMS['signature']} (RSA-{key_size})",
         "  Format paketa:       JSON + Base64, verzija 1",
+        "  Implementacija:      vlastita, čisti Python (bez kripto biblioteka)",
         "",
         "Vremena",
         *(f"  {label:<30} {value:9.2f} ms" for label, value in timings.items()),
@@ -305,8 +306,8 @@ def main(argv: list[str] | None = None) -> int:
         prog="python -m doccrypt.demo",
         description="Simulacija slanja i prijema šifrovanog dokumenta.",
     )
-    parser.add_argument("--size", type=parse_size, default=parse_size("1MiB"),
-                        help="veličina lažnog dokumenta, npr. 500, 64KiB, 5MiB (default 1MiB)")
+    parser.add_argument("--size", type=parse_size, default=parse_size("256KiB"),
+                        help="veličina lažnog dokumenta, npr. 500, 64KiB, 1MiB (default 256KiB)")
     parser.add_argument("--key-size", type=int, default=3072,
                         help="veličina RSA ključa u bitima (default 3072)")
     parser.add_argument("--workdir", type=Path, default=Path(DEFAULT_WORKDIR),

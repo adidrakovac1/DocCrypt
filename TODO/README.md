@@ -49,7 +49,6 @@ ali tijela funkcija još nemaju implementacionu logiku.
 >   `DocCryptError`:
 >   - `InvalidKeyError`, `MalformedPackageError` i `UnsupportedVersionError`
 >     su ujedno i `ValueError`.
->   - `SignatureVerificationError` je ujedno i `InvalidSignature`.
 >   - `DecryptionError` pokriva i pogrešnog primaoca i pokvaren tag, sa istom
 >     porukom, da napadač ne može saznati koja provjera je pala.
 > - **Testovi**: `tests/test_keys.py`, `tests/test_signatures.py` i
@@ -60,6 +59,14 @@ ali tijela funkcija još nemaju implementacionu logiku.
 >   specifikaciji traženo. Zato neko ko ima javni ključ pošiljaoca može
 >   provjeriti da li paket sadrži dokument koji već pretpostavlja. Ako je to
 >   problem, rješenje je šifrovati i potpis.
+
+> [!IMPORTANT]
+> **Kriptografija je prepisana bez kripto biblioteka.** Sve iz rezimea iznad
+> sada radi preko vlastite implementacije u `src/doccrypt/crypto/primitives/`
+> (AES, GCM, CBC, RSA, OAEP, PSS, ASN.1/DER, PEM, PBES2). Iz standardne
+> biblioteke se koriste samo `hashlib` i `os.urandom`. `cryptography` je ostala
+> samo u testovima, kao referenca za ispravnost (`test_reference_compat.py`) i
+> brzinu (`tests/speed_comparison.py`).
 
 ## 2. Fajlovi i serijalizacija
 

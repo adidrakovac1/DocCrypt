@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
 
 from doccrypt.crypto import (
     InvalidKeyError,
@@ -13,12 +10,26 @@ from doccrypt.crypto import (
     generate_rsa_keypair,
     load_key_pem,
 )
+from doccrypt.crypto.primitives import asn1, pem
+from doccrypt.crypto.primitives.rsa import (
+    RSAPrivateKey,
+    RSAPublicKey,
+    generate_private_key,
+)
 
 PASSWORD = b"jaka-lozinka"
 
 
 def _same_public(a: RSAPublicKey, b: RSAPublicKey) -> bool:
-    return a.public_numbers() == b.public_numbers()
+    return (a.n, a.e) == (b.n, b.e)
+
+
+def _spki_pem(algorithm_oid: str, key_bytes: bytes) -> bytes:
+    der = asn1.encode_sequence(
+        asn1.encode_sequence(asn1.encode_oid(algorithm_oid), asn1.encode_null()),
+        asn1.encode_bit_string(key_bytes),
+    )
+    return pem.encode("PUBLIC KEY", der)
 
 
 # --- generation ------------------------------------------------------------
@@ -96,9 +107,8 @@ def test_export_rejects_bad_password(sender_keys, password):
 
 
 def test_export_rejects_non_rsa_key():
-    ec_key = ec.generate_private_key(ec.SECP256R1())
     with pytest.raises(InvalidKeyError):
-        export_key_pem(ec_key)
+        export_key_pem(object())  # type: ignore[arg-type]
 
 
 def test_load_encrypted_without_password_fails(sender_keys):
@@ -170,25 +180,45 @@ def test_load_rejects_non_bytes(sender_keys):
 
 
 def test_load_rejects_non_rsa_key():
-    ec_pem = (
-        ec.generate_private_key(ec.SECP256R1())
-        .public_key()
-        .public_bytes(
-            serialization.Encoding.PEM,
-            serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
-    )
-    with pytest.raises(InvalidKeyError):
+    # SubjectPublicKeyInfo with the EC public key OID instead of RSA.
+    ec_pem = _spki_pem("1.2.840.10045.2.1", b"\x04" + bytes(64))
+    with pytest.raises(InvalidKeyError, match="not an RSA key"):
         load_key_pem(ec_pem, "public")
 
 
 def test_load_rejects_weak_rsa_key():
-    from cryptography.hazmat.primitives.asymmetric import rsa
+    weak = generate_private_key(1024)  # low-level generator has no size policy
+    with pytest.raises(InvalidKeyError, match="below the minimum"):
+        load_key_pem(export_key_pem(weak.public_key()), "public")
+    with pytest.raises(InvalidKeyError, match="below the minimum"):
+        load_key_pem(export_key_pem(weak), "private")
 
-    weak = rsa.generate_private_key(public_exponent=65537, key_size=1024)
-    pem = weak.public_key().public_bytes(
-        serialization.Encoding.PEM,
-        serialization.PublicFormat.SubjectPublicKeyInfo,
-    )
+
+def test_load_rejects_inconsistent_private_key(sender_keys):
+    import dataclasses
+
+    broken = dataclasses.replace(sender_keys[0], d=sender_keys[0].d + 2)
     with pytest.raises(InvalidKeyError):
-        load_key_pem(pem, "public")
+        load_key_pem(export_key_pem(broken), "private")
+
+
+@pytest.mark.parametrize("label", ["CERTIFICATE", "EC PRIVATE KEY"])
+def test_load_rejects_other_pem_types(label):
+    with pytest.raises(InvalidKeyError):
+        load_key_pem(pem.encode(label, b"\x30\x00"), "public")
+
+
+def test_load_accepts_pkcs1_formats(sender_keys):
+    private_key, public_key = sender_keys
+    pkcs1_public = pem.encode("RSA PUBLIC KEY", asn1.encode_sequence(
+        asn1.encode_integer(public_key.n), asn1.encode_integer(public_key.e)))
+    assert _same_public(load_key_pem(pkcs1_public, "public"), public_key)
+    k = private_key
+    pkcs1_private = pem.encode("RSA PRIVATE KEY", asn1.encode_sequence(*(
+        asn1.encode_integer(v) for v in (0, k.n, k.e, k.d, k.p, k.q, k.dp, k.dq, k.qinv))))
+    assert load_key_pem(pkcs1_private, "private") == private_key
+
+
+def test_private_key_repr_hides_secrets(sender_keys):
+    text = repr(sender_keys[0])
+    assert str(sender_keys[0].d) not in text and "2048" in text
