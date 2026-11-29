@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from doccrypt.demo import main
 
 
@@ -34,3 +36,14 @@ def test_each_run_writes_new_report(tmp_path):
     assert "Enkripcija" in text and "Dekripcija" in text
     assert text.count("[ODBIJEN]") == 9
     assert "svi napadi odbijeni" in text
+
+
+def test_demo_compares_with_library(tmp_path, capsys):
+    pytest.importorskip("cryptography")
+    assert _run(tmp_path) == 0
+    out = capsys.readouterr().out
+    assert "Biblioteka dešifruje i provjerava paket naše implementacije" in out
+    assert "Biblioteka" in out and "Odnos" in out
+    text = next((tmp_path / "results").glob("rezultat-*.txt")).read_text("utf-8")
+    assert "Biblioteka dešifruje i provjerava naš paket: DA" in text
+    assert "Enkripcija" in text and " ms " in text

@@ -7,7 +7,9 @@ Run with::
 Alice (sender) signs and encrypts a generated document for Bob (recipient)
 through files on disk. Bob receives and verifies it. Then a series of attacks
 (tampering, wrong keys, impostor sender, unknown version) shows that every bad
-package is rejected and never produces an output document.
+package is rejected and never produces an output document. If the
+`cryptography` library is installed, the same protocol is also timed with it
+(OpenSSL) for comparison, and the library must accept our package.
 
 Document contents, private keys, and passwords are never printed; documents
 are identified by their SHA-256 fingerprint only. Every run writes a text
@@ -36,6 +38,8 @@ from doccrypt.crypto import (
     generate_rsa_keypair,
     load_key_pem,
 )
+from doccrypt.crypto.hybrid import _associated_data
+from doccrypt.crypto.models import PACKAGE_VERSION, EncryptedPackage
 from doccrypt.files import load_package, read_document, save_package, write_document
 from doccrypt.files.serialization import ALGORITHMS
 
@@ -100,6 +104,74 @@ def receive(package_path: Path, output: Path, recipient_private, sender_public) 
     return document
 
 
+def reference_comparison(
+    document: bytes, key_size: int, sender_priv, recipient_priv, package: EncryptedPackage
+) -> dict[str, object] | None:
+    """Run the same protocol with the `cryptography` library (OpenSSL).
+
+    Uses the same keys (converted through PEM) and the same document, so the
+    times are directly comparable. Also checks interoperability: the library
+    must decrypt and verify the package produced by our own implementation.
+    Returns ``None`` if the library is not installed (it is a dev dependency).
+    """
+    try:
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import padding
+        from cryptography.hazmat.primitives.asymmetric import rsa as ref_rsa
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except ImportError:
+        return None
+
+    oaep = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)
+    pss = padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=32)
+    aad = _associated_data(PACKAGE_VERSION)
+    sender = serialization.load_pem_private_key(export_key_pem(sender_priv), password=None)
+    recipient = serialization.load_pem_private_key(export_key_pem(recipient_priv), password=None)
+
+    def encrypt():
+        signature = sender.sign(document, pss, hashes.SHA256())
+        aes_key, nonce = AESGCM.generate_key(256), os.urandom(12)
+        sealed = AESGCM(aes_key).encrypt(nonce, document, aad)
+        return recipient.public_key().encrypt(aes_key, oaep), nonce, sealed, signature
+
+    def decrypt(wrapped, nonce, sealed, signature):
+        aes_key = recipient.decrypt(wrapped, oaep)
+        plain = AESGCM(aes_key).decrypt(nonce, sealed, aad)
+        sender.public_key().verify(signature, plain, pss, hashes.SHA256())  # raises if bad
+        return plain
+
+    encrypt()  # warm-up (first call initialises OpenSSL internals)
+    parts, enc_ms = timed(encrypt)
+    plain, dec_ms = timed(lambda: decrypt(*parts))
+    _, keygen_ms = timed(lambda: ref_rsa.generate_private_key(public_exponent=65537, key_size=key_size))
+    try:
+        ours_ok = decrypt(package.encrypted_key, package.nonce,
+                          package.ciphertext + package.tag, package.signature) == document
+    except Exception:  # noqa: BLE001 - any failure means "not interoperable"
+        ours_ok = False
+    return {
+        "Enkripcija": enc_ms,
+        "Dekripcija": dec_ms,
+        "Kriptografija ukupno": enc_ms + dec_ms,
+        "keygen_ms": keygen_ms,
+        "round_trip_ok": plain == document,
+        "decrypts_our_package": ours_ok,
+    }
+
+
+def timing_rows(timings: dict[str, float], reference: dict[str, object] | None) -> list[str]:
+    """Table rows: our time, the library's time and how many times slower we are."""
+    rows = [f"{'Faza':<30} {'Naša':>11} {'Biblioteka':>12} {'Odnos':>8}"]
+    for label, ours in timings.items():
+        ref = reference.get(label) if reference else None
+        if isinstance(ref, float):
+            ratio = f"{ours / ref:7.0f}×" if ref > 0 else "      —"
+            rows.append(f"{label:<30} {ours:8.2f} ms {ref:9.3f} ms {ratio}")
+        else:
+            rows.append(f"{label:<30} {ours:8.2f} ms {'—':>12} {'':>8}")
+    return rows
+
+
 def write_report(
     results_dir: Path,
     started: datetime,
@@ -109,6 +181,7 @@ def write_report(
     throughput: float,
     attacks: list[tuple[str, str]],
     all_rejected: bool,
+    reference: dict[str, object] | None = None,
 ) -> Path:
     """Write one run's results as a new text file and return its path."""
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -128,10 +201,21 @@ def write_report(
         "  Format paketa:       JSON + Base64, verzija 1",
         "  Implementacija:      vlastita, čisti Python (bez kripto biblioteka)",
         "",
-        "Vremena",
-        *(f"  {label:<30} {value:9.2f} ms" for label, value in timings.items()),
-        f"  {'Propusnost (slanje + prijem)':<30} {throughput:9.1f} MiB/s",
+        "Vremena (naša implementacija vs. biblioteka `cryptography` / OpenSSL)",
+        *(f"  {row}" for row in timing_rows(timings, reference)),
+        f"  {'Propusnost (slanje + prijem)':<30} {throughput:8.1f} MiB/s",
         "",
+        *(
+            [
+                "Biblioteka `cryptography`",
+                f"  Generisanje RSA-{key_size} ključa:    {reference['keygen_ms']:.0f} ms",
+                "  Biblioteka dešifruje i provjerava naš paket: "
+                + ("DA" if reference["decrypts_our_package"] else "NE"),
+                "",
+            ]
+            if reference
+            else ["Biblioteka `cryptography` nije instalirana — poređenje preskočeno.", ""]
+        ),
         "Napadi",
         *(f"  [{'ODBIJEN' if err else 'PRIHVAĆEN'}] {name}" + (f" — {err}" if err else "")
           for name, err in attacks),
@@ -223,7 +307,20 @@ def run(size: int, key_size: int, workdir: Path, save_report: bool = True) -> in
         return 1
 
     # 5. Attacks --------------------------------------------------------------
-    step("5. Napadi — svaki mora biti odbijen bez izlaznog fajla")
+    step("5. Poređenje sa bibliotekom `cryptography` (OpenSSL)")
+    reference = reference_comparison(document, key_size, alice_priv, bob_priv, loaded)
+    if reference is None:
+        info("Biblioteka nije instalirana (pip install -e \".[dev]\") — preskočeno.")
+    else:
+        ok(f"Enkripcija (isti protokol)                 {reference['Enkripcija']:8.3f} ms")
+        ok(f"Dekripcija (isti protokol)                 {reference['Dekripcija']:8.3f} ms")
+        ok(f"Generisanje RSA-{key_size} ključa                {reference['keygen_ms']:8.0f} ms")
+        if reference["decrypts_our_package"]:
+            ok("Biblioteka dešifruje i provjerava paket naše implementacije")
+        else:
+            fail("Biblioteka NE može dešifrovati naš paket")
+
+    step("6. Napadi — svaki mora biti odbijen bez izlaznog fajla")
     original = json.loads(package_path.read_text("utf-8"))
 
     def mutate_field(field: str) -> Callable[[dict], None]:
@@ -282,15 +379,15 @@ def run(size: int, key_size: int, workdir: Path, save_report: bool = True) -> in
             attacks.append((name, ""))
 
     step(f"Vremena za dokument od {human(len(document))}")
-    for label, value in timings.items():
-        print(f"    {label:<30} {value:8.2f} ms")
+    for row in timing_rows(timings, reference):
+        print(f"    {row}")
     total_ms = timings["Slanje + prijem ukupno"]
     throughput = len(document) / 1024**2 / (total_ms / 1000) if total_ms > 0 else 0.0
     print(f"    {'Propusnost (slanje + prijem)':<30} {throughput:8.1f} MiB/s")
 
     if save_report:
         report = write_report(workdir / "results", started, document, key_size,
-                              timings, throughput, attacks, all_rejected)
+                              timings, throughput, attacks, all_rejected, reference)
         info(f"Izvještaj sačuvan: {report.resolve()}")
 
     step("Rezultat")
