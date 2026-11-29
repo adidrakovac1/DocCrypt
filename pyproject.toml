@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "doccrypt"
 version = "0.1.0"
-description = "Hybrid document encryption (pure-Python AES-GCM, RSA-OAEP, RSA-PSS) and benchmarking"
+description = "Hybrid document encryption (AES-GCM, RSA-OAEP, RSA-PSS) written from scratch in Python with an optional C backend"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
