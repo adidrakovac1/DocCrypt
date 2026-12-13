@@ -209,7 +209,7 @@ duplirani JSON ključevi i fajlovi veći od 256 MiB se odbijaju.
 | Jezik | čisti Python | čisti Python | vlastiti C kod + Python |
 | AES | T-tabele, blok po blok | bitsliced: svi blokovi odjednom | T-tabele u C petlji |
 | RSA stepenovanje | Pythonov `pow` | Pythonov `pow` | vlastiti Montgomery (C) |
-| Paralelizam | ne | AES-GCM po dijelovima, potpis uporedo, prosti brojevi na svim jezgrima | CRT polovine u 2 niti, prosti brojevi na svim jezgrima |
+| Paralelizam | ne | AES-GCM po dijelovima, potpis uporedo, prosti brojevi na svim jezgrima | AES-GCM po dijelovima u C nitima, potpis uporedo, CRT polovine u 2 niti, prosti brojevi na svim jezgrima |
 | Potreban kompajler | ne | ne | da |
 | Podrazumijevana | — | ako C nije izgrađen | ako je C izgrađen |
 
@@ -249,34 +249,6 @@ Verzija se bira varijablom `DOCCRYPT_BACKEND=python|bitsliced|c`, opcijom
 | Python | 3.15.2 | 3.13.18 |
 | C kompajler | Apple clang 21.0.0 (`-O3`) | MSVC 14.44 (`/O2`) |
 
-<!-- PRIVREMENO: ukloniti cijeli ovaj blok kad se macOS ponovo izmjeri. -->
-> ⚠️ **PRIVREMENO: macOS čeka ponovno mjerenje.** Kolona „3. C“ u macOS tabelama
-> i macOS kolona u [poređenju sa literaturom](#poređenje-sa-literaturom) izmjerene
-> su prije višenitnog AES-GCM-a (jedna nit), pa su zastarjele. Windows tabele su
-> izmjerene sa trenutnom, višenitnom verzijom.
->
-> Na Macu, u folderu projekta:
->
-> ```bash
-> git pull
-> source .venv/bin/activate
-> pip install -e ".[dev]"                     # ponovo gradi C verziju (pthread niti)
-> pytest -q                                    # očekivano: 398 passed
-> python -c "from doccrypt.crypto.primitives import backend; print(backend.available())"
->
-> # kolona „3. C“ u tabeli po operacijama (1 MiB)
-> python tests/speed_comparison.py --size 1MiB --key-size 3072 --repeat 5
-> # kolona „3. C“ u tabelama po veličini (hibrid, AES-GCM, PSS)
-> python tests/size_comparison.py --backends c --sizes 1KiB,1MiB,10MiB,100MiB,1024MiB
-> # macOS kolona u poređenju sa literaturom
-> python tests/size_comparison.py --backends c --sizes 251290000,503610000,751040000,1003990000
-> python tests/size_comparison.py --backends c --key-size 2048 --sizes 1KiB --repeat 9
-> ```
->
-> Nakon upisa rezultata ukloniti ovaj blok i oznaku „jedna nit“ iz naslova
-> macOS kolone u poređenju sa literaturom.
-<!-- /PRIVREMENO -->
-
 #### macOS
 
 1 MiB, RSA-3072, macOS 27, MacBook (Apple M4, 10 jezgara: 4 brza + 6 štedljivih, 16 GB),
@@ -284,16 +256,16 @@ Python 3.15, medijana mjerenja (`python tests/speed_comparison.py`):
 
 | Operacija | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| Generisanje RSA ključa | ~2,4 s | ~0,7 s | ~0,15 s | ~0,05–0,3 s |
-| AES-256-GCM enkripcija | 1318 ms | 33–49 ms | 6,7 ms | 0,29 ms |
-| RSA-OAEP odmotavanje | 32 ms | 32 ms | 4,6 ms | 2,0 ms |
-| RSA-PSS potpis | 33 ms | 33 ms | 5,4 ms | 2,7 ms |
+| Generisanje RSA ključa | ~2,4 s | ~0,7 s | ~0,14 s | ~0,05–0,3 s |
+| AES-256-GCM enkripcija | 1318 ms | 33–49 ms | 6,5 ms | 0,29 ms |
+| RSA-OAEP odmotavanje | 32 ms | 32 ms | 4,5 ms | 2,0 ms |
+| RSA-PSS potpis | 33 ms | 33 ms | 5,1 ms | 2,7 ms |
 | RSA-PSS provjera | 1,2 ms | 1,2 ms | 1,0 ms | 0,7 ms |
-| Hibridna enkripcija | 1343 ms | 37–45 ms | 12–17 ms | 2,8 ms |
-| Hibridna dekripcija | 1316 ms | 66 ms | 12 ms | 3,5 ms |
-| **Ubrzanje vs. osnovna** | 1× | **~25×** | **~110×** | ~410× |
+| Hibridna enkripcija | 1343 ms | 37–45 ms | 8,1 ms | 2,8 ms |
+| Hibridna dekripcija | 1316 ms | 66 ms | 12,0 ms | 3,5 ms |
+| **Ubrzanje vs. osnovna** | 1× | **~25×** | **~130×** | ~410× |
 
-C verzija je ukupno ~4× sporija od OpenSSL-a (RSA ~2×). Preostala razlika kod
+C verzija je ukupno ~3× sporija od OpenSSL-a (RSA ~2×). Preostala razlika kod
 AES-a dolazi od posebnih instrukcija procesora (AES-NI / ARMv8 Crypto) koje
 OpenSSL koristi, a mi algoritam namjerno računamo sami. Generisanje ključa jako
 varira od pokretanja do pokretanja (zavisi od toga koliko brzo se nađe prost
@@ -304,15 +276,16 @@ Hibridna enkripcija / dekripcija po veličini dokumenta, RSA-3072
 
 | Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| 1 KiB | 35 / 35 ms | 35 / 35 ms | 4,9 / 5,0 ms | 1,9 / 1,9 ms |
-| 1 MiB | 1343 / 1316 ms | 37–45 / 66 ms | 12–17 / 12 ms | 2,8 / 3,5 ms |
-| 10 MiB | 13,4 / 13,3 s | 0,46 / 0,46 s | 74 / 75 ms | 11 / 11 ms |
-| 100 MiB | 127 / 128 s | 4,3 / 3,9 s | 0,70 / 0,69 s | 91 / 91 ms |
-| 1 GiB | nije mjereno (procjena ~22 min) | 56 / 55 s | 7,2 / 7,1 s | 0,90 / 0,90 s |
+| 1 KiB | 35 / 35 ms | 35 / 35 ms | 5,0 / 5,0 ms | 1,9 / 1,9 ms |
+| 1 MiB | 1343 / 1316 ms | 37–45 / 66 ms | 7,0 / 11,9 ms | 2,8 / 3,5 ms |
+| 10 MiB | 13,4 / 13,3 s | 0,46 / 0,46 s | 14 / 19 ms | 11 / 11 ms |
+| 100 MiB | 127 / 128 s | 4,3 / 3,9 s | 93 / 146 ms | 91 / 91 ms |
+| 1 GiB | nije mjereno (procjena ~22 min) | 56 / 55 s | 1,29 / 1,54 s | 0,90 / 0,90 s |
 
 Kolona biblioteke je zbir AES-GCM + RSA-OAEP + RSA-PSS (biblioteka nema hibridnu
-funkciju). Na 1 KiB vrijeme određuje RSA, a od ~10 MiB naviše AES-GCM; C verzija
-je stabilno ~8× sporija od OpenSSL-a na velikim dokumentima (~150 MB/s).
+funkciju). Na 1 KiB vrijeme određuje RSA, a od ~10 MiB naviše AES-GCM. Na velikim
+dokumentima je hibridna enkripcija C verzije blizu OpenSSL-a (100 MiB: 93 naspram
+91 ms; 1 GiB: 1,29 naspram 0,90 s), a dekripcija ~1,6× sporija.
 
 Raspodjela po veličini: od čega se sastoji hibridno vrijeme. Generisanje ključa i
 RSA-OAEP ne zavise od veličine dokumenta (OAEP uvijek radi nad 32 bajta ključa).
@@ -321,26 +294,29 @@ AES-256-GCM enkripcija / dekripcija:
 
 | Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| 1 KiB | 2,7 / 2,7 ms | 2,8 / 2,8 ms | 0,04 / 0,04 ms | < 0,01 ms |
-| 1 MiB | 1271 / 1266 ms | 33 / 51 ms | 6,3 / 6,3 ms | 0,22 / 0,22 ms |
-| 10 MiB | 12,7 / 12,7 s | 352 / 375 ms | 62 / 62 ms | 2,5 / 2,5 ms |
-| 100 MiB | 127 / 127 s | 3,6 / 3,6 s | 0,62 / 0,62 s | 23 / 23 ms |
-| 1 GiB | nije mjereno | 41,6 / 41,7 s | 6,4 / 6,4 s | 0,23 / 0,23 s |
+| 1 KiB | 2,7 / 2,7 ms | 2,8 / 2,8 ms | 0,05 / 0,05 ms | < 0,01 ms |
+| 1 MiB | 1271 / 1266 ms | 33 / 51 ms | 6,5 / 6,4 ms | 0,22 / 0,22 ms |
+| 10 MiB | 12,7 / 12,7 s | 352 / 375 ms | 7,1 / 7,0 ms | 2,5 / 2,5 ms |
+| 100 MiB | 127 / 127 s | 3,6 / 3,6 s | 107 / 109 ms | 23 / 23 ms |
+| 1 GiB | nije mjereno | 41,6 / 41,7 s | 1,18 / 1,18 s | 0,23 / 0,23 s |
 
 RSA-PSS potpis / provjera (SHA-256 cijelog dokumenta + jedna RSA operacija):
 
 | Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| 1 KiB | 32 / 0,5 ms | 31 / 0,5 ms | 4,6 / 0,4 ms | 1,8 / 0,04 ms |
-| 1 MiB | 33 / 1,2 ms | 32 / 1,2 ms | 5,2 / 1,0 ms | 2,5 / 0,7 ms |
+| 1 KiB | 32 / 0,5 ms | 31 / 0,5 ms | 4,5 / 0,4 ms | 1,8 / 0,04 ms |
+| 1 MiB | 33 / 1,2 ms | 32 / 1,2 ms | 5,1 / 1,0 ms | 2,5 / 0,7 ms |
 | 10 MiB | 39 / 7,1 ms | 38 / 7,1 ms | 11 / 6,9 ms | 8,4 / 6,6 ms |
 | 100 MiB | 97 / 66 ms | 96 / 66 ms | 70 / 66 ms | 67 / 65 ms |
-| 1 GiB | nije mjereno | 0,70 / 0,67 s | 0,67 / 0,67 s | 0,67 / 0,67 s |
+| 1 GiB | nije mjereno | 0,70 / 0,67 s | 0,68 / 0,75 s | 0,67 / 0,67 s |
 
 Na velikim dokumentima potpis traje isto u svim verzijama jer ga određuje SHA-256
-(`hashlib`), a RSA operacija postaje zanemariva. Kod C verzije na 1 GiB ~90%
-hibridnog vremena odlazi na AES-GCM (6,4 od 7,2 s), a ~10% na SHA-256 za potpis.
-Kod OpenSSL-a je obrnuto: SHA-256 (0,67 s) traje duže od samog AES-GCM-a (0,23 s).
+(`hashlib`), a RSA operacija postaje zanemariva. Višenitni AES-GCM u C-u je na M4
+na 1 GiB ~5,4× brži od ranijeg jednonitnog (6,4 → 1,18 s, ~0,9 GB/s). Pri
+enkripciji se potpis računa istovremeno sa šifrovanjem, pa hibrid (1,29 s) traje
+malo duže od samog AES-GCM-a; pri dekripciji se potpis provjerava tek nakon taga,
+pa se SHA-256 (0,68 s) dodaje (1,54 s). Kod OpenSSL-a SHA-256 (0,67 s) traje
+duže od samog AES-GCM-a (0,23 s).
 
 #### Windows
 
@@ -410,9 +386,9 @@ skupljeg pokretanja radnih procesa na Windowsu, a na 1 GiB je brža (41 s naspra
 56 s).
 
 **Zaključak (macOS i Windows):** rezultati su na oba uređaja usklađeni. Redoslijed
-verzija je isti (osnovna < bitsliced < C < OpenSSL), a jednonitna C verzija je
-davala skoro ista vremena, ~12 ms za 1 MiB i ~7,2–7,4 s za 1 GiB (~145–150 MB/s).
-Razlike su
+verzija je isti (osnovna < bitsliced < C < OpenSSL), a višenitna C verzija daje
+slična vremena: ~12 ms za 1 MiB i za 1 GiB 1,29 / 1,54 s na M4 naspram 1,10 /
+1,58 s na Ryzenu (AES-GCM ~0,9–1 GB/s). Razlike su
 u čistom Pythonu (osnovna verzija i RSA su brži na Ryzenu) i u OpenSSL-u (AES-GCM
 brži na M4, SHA-256 na Ryzenu), pa implementacija ne zavisi od platforme.
 
@@ -422,23 +398,22 @@ Naša najbolja verzija (3. C) u odnosu na rezultate iz radova u `literature/`.
 Uređaji se razlikuju, pa je poređenje okvirno. Za uporediv rezultat mjeri se sa
 istom veličinom ključa i dokumenta kao u radu.
 
-| Rad | Postavka u radu | Veličina | Rezultat u radu (enk / dek) | Naša C verzija, macOS, jedna nit (enk / dek) | Naša C verzija, Windows, više niti (enk / dek) |
+| Rad | Postavka u radu | Veličina | Rezultat u radu (enk / dek) | Naša C verzija, macOS (enk / dek) | Naša C verzija, Windows, više niti (enk / dek) |
 | --- | --- | --- | --- | --- | --- |
-| Ahialey et al., *Cureus J. Comput. Sci.* 2025, model RSA-AES | RSA-3072 + AES-256-GCM, Python 3.11.4, Intel i7-6600U 2,6 GHz, 8 GB, prosjek 100 mjerenja | 251,29 MB | 0,7052 / 0,7084 s | 1,65 / 1,65 s | 0,28 / 0,37 s |
-| | | 503,61 MB | 1,7151 / 1,6326 s | 3,32 / 3,31 s | 0,51 / 0,72 s |
-| | | 751,04 MB | 2,3526 / 2,2315 s | 4,95 / 4,93 s | 0,75 / 1,06 s |
-| | | 1003,99 MB | 3,4216 / 2,8129 s (~293–357 MB/s) | 6,64 / 6,59 s (~151 MB/s) | 1,03 / 1,45 s (~690–970 MB/s) |
-| Murad i Rahouma, *Procedia Comput. Sci.* 194, 2021, model AES-RSA | AES + RSA (veličina ključa nije navedena), Python 3.9, Intel i7 2,59 GHz, 8 GB, 100 mjerenja | 100–500 MB | samo grafici; Double AES-RSA ~8 s za 500 MB | 3,32 s za 503,61 MB (RSA-3072, jednostruki AES) | 0,51 s za 503,61 MB (RSA-3072, jednostruki AES) |
-| Sinha, *TIJER* 13(4), 2026, poruke | RSA-2048 OAEP + AES-256-GCM + RSA-PSS, Flask web aplikacija | kratke poruke | AES ~0,1 ms, RSA 5–50 ms, potpis ~10 ms | 1 KiB, RSA-2048: 1,74 / 1,73 ms ukupno (AES + OAEP + PSS) | 1 KiB, RSA-2048: 1,94 / 1,94 ms ukupno (AES + OAEP + PSS) |
+| Ahialey et al., *Cureus J. Comput. Sci.* 2025, model RSA-AES | RSA-3072 + AES-256-GCM, Python 3.11.4, Intel i7-6600U 2,6 GHz, 8 GB, prosjek 100 mjerenja | 251,29 MB | 0,7052 / 0,7084 s | 0,30 / 0,43 s | 0,28 / 0,37 s |
+| | | 503,61 MB | 1,7151 / 1,6326 s | 0,56 / 0,75 s | 0,51 / 0,72 s |
+| | | 751,04 MB | 2,3526 / 2,2315 s | 0,92 / 1,07 s | 0,75 / 1,06 s |
+| | | 1003,99 MB | 3,4216 / 2,8129 s (~293–357 MB/s) | 1,19 / 1,40 s (~720–840 MB/s) | 1,03 / 1,45 s (~690–970 MB/s) |
+| Murad i Rahouma, *Procedia Comput. Sci.* 194, 2021, model AES-RSA | AES + RSA (veličina ključa nije navedena), Python 3.9, Intel i7 2,59 GHz, 8 GB, 100 mjerenja | 100–500 MB | samo grafici; Double AES-RSA ~8 s za 500 MB | 0,56 s za 503,61 MB (RSA-3072, jednostruki AES) | 0,51 s za 503,61 MB (RSA-3072, jednostruki AES) |
+| Sinha, *TIJER* 13(4), 2026, poruke | RSA-2048 OAEP + AES-256-GCM + RSA-PSS, Flask web aplikacija | kratke poruke | AES ~0,1 ms, RSA 5–50 ms, potpis ~10 ms | 1 KiB, RSA-2048: 1,74 / 1,74 ms ukupno (AES + OAEP + PSS) | 1 KiB, RSA-2048: 1,94 / 1,94 ms ukupno (AES + OAEP + PSS) |
 
 macOS mjerenja: Apple M4, RSA-3072 (osim reda Sinha), medijana od 3 mjerenja
 (9 za 1 KiB). Windows mjerenja: AMD Ryzen 7 5825U, iste postavke.
 
-Zaključak: kod velikih fajlova višenitna C verzija (Windows) je brža od modela
-RSA-AES iz rada Ahialey et al. na svim veličinama: ~2,5–3,4× pri enkripciji i
-~1,9–2,3× pri dekripciji. Jednonitna verzija (macOS kolona) bila je ~2× sporija.
-Kod kratkih poruka
-(Sinha) naš ukupni hibridni korak (~1,7 ms) je ispod njihovih RSA vremena
+Zaključak: kod velikih fajlova višenitna C verzija je na oba uređaja brža od
+modela RSA-AES iz rada Ahialey et al. na svim veličinama: ~2,3–3,4× pri
+enkripciji i ~1,6–2,3× pri dekripciji. Kod kratkih poruka (Sinha) naš ukupni
+hibridni korak (~1,7–1,9 ms) je ispod njihovih RSA vremena
 (5–50 ms) i vremena potpisa (~10 ms).
 
 Komande za kolone „Naša C verzija“ (veličine iz rada su u bajtovima, jer su u MB, ne MiB):

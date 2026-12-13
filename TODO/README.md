@@ -48,13 +48,13 @@ implementirati samostalno; danas služi samo kao **referenca** u testovima
 | AES | T-tabele, blok po blok | bitsliced: svi blokovi odjednom | T-tabele u C petlji |
 | GHASH | tabele po ključu, Python | tabele po ključu, Python, po dijelovima | tabele po ključu, C |
 | RSA stepenovanje | Pythonov `pow` | Pythonov `pow` | vlastiti Montgomery (C) |
-| Paralelizam | ne (1 proces) | AES-GCM po dijelovima, potpis uporedo, prosti brojevi na svim jezgrima | CRT polovine u 2 niti, prosti brojevi na svim jezgrima |
+| Paralelizam | ne (1 proces) | AES-GCM po dijelovima, potpis uporedo, prosti brojevi na svim jezgrima | AES-GCM po dijelovima u C nitima, potpis uporedo, CRT polovine u 2 niti, prosti brojevi na svim jezgrima |
 | Potreban kompajler | ne | ne | da (inače se ne koristi) |
 | Podrazumijevana kada | nikad (samo za poređenje) | nema C ekstenzije | C ekstenzija je izgrađena |
-| Hibridna enkr. + dekr. 1 MiB | ~2660 ms | ~100 ms | **~25 ms** |
-| Ubrzanje vs. osnovna | 1× | ~25× | **~110×** |
+| Hibridna enkr. + dekr. 1 MiB | ~2660 ms | ~100 ms | **~20 ms** |
+| Ubrzanje vs. osnovna | 1× | ~25× | **~130×** |
 
-Referenca (verzija 0, OpenSSL): ~6,3 ms za isti posao — naša C verzija je ~4×
+Referenca (verzija 0, OpenSSL): ~6,3 ms za isti posao — naša C verzija je ~3×
 sporija, a kod RSA samo ~2×.
 
 **Kako se bira verzija:**
@@ -121,16 +121,18 @@ U kodu: `from doccrypt.crypto.primitives import backend` → `backend.current()`
 >   (`setup.py`, `optional=True`); bez C kompajlera instalacija i dalje uspije, a
 >   projekat koristi verziju 2.
 > - **AES-GCM u C-u:** iste T-tabele (S-box se računa pri učitavanju modula) i
->   iste GHASH tabele po ključu, u C petlji, u jednom procesu.
+>   iste GHASH tabele po ključu, u C petlji. Dokument se dijeli na dijelove od
+>   1 MiB koje obrađuje više niti u C-u (POSIX / Win32), a potpis se za to vrijeme
+>   računa u drugoj niti. Na 1 GiB: 6,4 s → 1,18 s na M4.
 > - **Montgomery modularno stepenovanje** (zamjenjuje `pow` za RSA i
 >   Miller-Rabin): množenje po modulu bez dijeljenja (CIOS), 64-bitne riječi
 >   (32-bitne na MSVC-u), 5-bitni prozor. 1536-bitno stepenovanje 2,6 ms umjesto
 >   14,7 ms.
 > - **GIL:** C funkcije oslobađaju GIL, pa se dvije CRT polovine RSA računaju u
 >   dvije niti istovremeno.
-> - **Brzina (1 MiB):** AES-GCM ~6,3 ms; hibridna enkripcija/dekripcija ~12 ms;
->   RSA potpis ~5,2 ms, odmotavanje ~4,5 ms; RSA-3072 ključ ~0,15 s.
-> - **Razlika prema OpenSSL-u:** ~4× ukupno (RSA ~2×). Kod AES-a OpenSSL koristi
+> - **Brzina (1 MiB):** AES-GCM ~6,5 ms; hibridna enkripcija/dekripcija ~8 / 12 ms;
+>   RSA potpis ~5,1 ms, odmotavanje ~4,5 ms; RSA-3072 ključ ~0,14 s.
+> - **Razlika prema OpenSSL-u:** ~3× ukupno (RSA ~2×). Kod AES-a OpenSSL koristi
 >   posebne instrukcije procesora (AES-NI / ARMv8 Crypto), a mi algoritam
 >   namjerno računamo sami.
 
@@ -141,13 +143,13 @@ medijana mjerenja (`python tests/speed_comparison.py`):
 
 | Operacija | 1. Osnovna | 2. Bitsliced | 3. C | 0. Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| Generisanje RSA ključa | ~2,4 s | ~0,7 s | ~0,15 s | ~0,05–0,3 s |
-| AES-256-GCM enkripcija | 1318 ms | 33–49 ms | 6,7 ms | 0,29 ms |
-| RSA-OAEP odmotavanje | 32 ms | 32 ms | 4,6 ms | 2,0 ms |
-| RSA-PSS potpis | 33 ms | 33 ms | 5,4 ms | 2,7 ms |
+| Generisanje RSA ključa | ~2,4 s | ~0,7 s | ~0,14 s | ~0,05–0,3 s |
+| AES-256-GCM enkripcija | 1318 ms | 33–49 ms | 6,5 ms | 0,29 ms |
+| RSA-OAEP odmotavanje | 32 ms | 32 ms | 4,5 ms | 2,0 ms |
+| RSA-PSS potpis | 33 ms | 33 ms | 5,1 ms | 2,7 ms |
 | RSA-PSS provjera | 1,2 ms | 1,2 ms | 1,0 ms | 0,7 ms |
-| Hibridna enkripcija | 1343 ms | 37–45 ms | 12–17 ms | 2,8 ms |
-| Hibridna dekripcija | 1316 ms | 66 ms | 12 ms | 3,5 ms |
+| Hibridna enkripcija | 1343 ms | 37–45 ms | 8,1 ms | 2,8 ms |
+| Hibridna dekripcija | 1316 ms | 66 ms | 12,0 ms | 3,5 ms |
 
 ---
 

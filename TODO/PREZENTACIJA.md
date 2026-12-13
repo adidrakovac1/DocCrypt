@@ -350,10 +350,11 @@ m2 = backend.c_powmod(blinded, key.dq, key.q)
 m1 = pending.result()
 ```
 
-**Rezultati sa slajda:** AES-GCM 1 MiB **6,3 ms**; 1536-bitno stepenovanje
-**2,6 ms** (Python `pow`: 14,7 ms); hibridna enkripcija/dekripcija 1 MiB **~12 ms**;
-RSA-3072 ključ **~0,15 s**. C verzija radi u jednom procesu — 6 ms je manje od
-troška slanja podataka radnim procesima.
+**Rezultati sa slajda:** AES-GCM 1 MiB **6,5 ms**; 1536-bitno stepenovanje
+**2,6 ms** (Python `pow`: 14,7 ms); hibridna enkripcija/dekripcija 1 MiB **~8 / 12 ms**;
+RSA-3072 ključ **~0,14 s**. C verzija ne koristi radne procese nego niti u C-u:
+veći dokumenti se dijele na dijelove od 1 MiB, pa AES-GCM za 1 GiB traje
+**1,18 s** umjesto 6,4 s (M4).
 
 ---
 
@@ -409,23 +410,23 @@ RSA-3072:
 | --- | --- | --- |
 | Osnovna | ~2659 ms | 1× |
 | Bitsliced (+ paralelno) | ~103 ms | **~25×** |
-| C | ~25 ms | **~110×** |
+| C | ~20 ms | **~130×** |
 | Biblioteka (OpenSSL) | ~6,3 ms | ~410× |
 
-Naš C kod je ~4× sporiji od OpenSSL-a (RSA samo ~2×).
+Naš C kod je ~3× sporiji od OpenSSL-a (RSA samo ~2×).
 
 **Slajd 22 (tabela po operacijama)** — 1 MiB, RSA-3072, MacBook sa 10 jezgara
 (4 brza + 6 štedljivih), Python 3.15, medijana mjerenja:
 
 | Operacija | 1. Osnovna | 2. Bitsliced | 3. C | 0. Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| Generisanje RSA ključa | ~2,4 s | ~0,7 s | **~0,15 s** | ~0,05–0,3 s |
-| AES-256-GCM enkripcija | 1318 ms | 33–49 ms | **6,7 ms** | 0,29 ms |
-| RSA-OAEP odmotavanje | 32 ms | 32 ms | **4,6 ms** | 2,0 ms |
-| RSA-PSS potpis | 33 ms | 33 ms | **5,4 ms** | 2,7 ms |
+| Generisanje RSA ključa | ~2,4 s | ~0,7 s | **~0,14 s** | ~0,05–0,3 s |
+| AES-256-GCM enkripcija | 1318 ms | 33–49 ms | **6,5 ms** | 0,29 ms |
+| RSA-OAEP odmotavanje | 32 ms | 32 ms | **4,5 ms** | 2,0 ms |
+| RSA-PSS potpis | 33 ms | 33 ms | **5,1 ms** | 2,7 ms |
 | RSA-PSS provjera | 1,2 ms | 1,2 ms | **1,0 ms** | 0,7 ms |
-| **Hibridna enkripcija** | **1343 ms** | **37–45 ms** | **12–17 ms** | **2,8 ms** |
-| **Hibridna dekripcija** | **1316 ms** | **66 ms** | **12 ms** | **3,5 ms** |
+| **Hibridna enkripcija** | **1343 ms** | **37–45 ms** | **8,1 ms** | **2,8 ms** |
+| **Hibridna dekripcija** | **1316 ms** | **66 ms** | **12,0 ms** | **3,5 ms** |
 
 - Bitslicing ubrzava samo AES; RSA je isti u obje Python verzije (obje koriste
   Pythonov `pow`). C verzija ubrzava oboje.
@@ -445,7 +446,7 @@ Brojke se mogu ponoviti sa `python tests/speed_comparison.py`.
    9 napada odbijeno.
 2. **Prvo mjeriti** — AES-CTR je 93% vremena; binarni format (0,2%) je odbačen.
 3. **Bitslicing** — svi blokovi odjednom + sva jezgra: ~25× bez ijedne linije C-a.
-4. **Vlastiti C** — ~110× od osnovne verzije, ~4× od OpenSSL-a (RSA ~2×).
+4. **Vlastiti C** — ~130× od osnovne verzije, ~3× od OpenSSL-a (RSA ~2×).
 
 **Ograničenja:**
 
