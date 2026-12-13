@@ -34,6 +34,7 @@ pip install -e ".[dev]"            # gradi i C verziju ako postoji C kompajler
 pytest -q                          # 394 testa
 doccrypt-demo                      # slanje/prijem, napadi, poređenje verzija
 python tests/speed_comparison.py   # brzine po operacijama
+python tests/size_comparison.py    # brzine po veličini dokumenta
 ```
 
 Upute po operativnom sistemu su ispod.
@@ -220,7 +221,7 @@ varira od pokretanja do pokretanja (zavisi od toga koliko brzo se nađe prost
 broj).
 
 Hibridna enkripcija / dekripcija po veličini dokumenta, RSA-3072
-(`python tests/speed_comparison.py --size <veličina>`; 1 GiB = `--size 1024MiB`):
+(`python tests/size_comparison.py`, vidi [Mjerenje po veličini dokumenta](#mjerenje-po-veličini-dokumenta)):
 
 | Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
@@ -265,7 +266,8 @@ Kod OpenSSL-a je obrnuto: SHA-256 (0,67 s) traje duže od samog AES-GCM-a (0,23 
 #### Windows
 
 > ⏳ Još nije izmjereno. Popuniti nakon pokretanja na Windows uređaju:
-> `pytest -q` pa `python tests/speed_comparison.py --size 1MiB --key-size 3072 --repeat 5`.
+> `pytest -q`, `python tests/speed_comparison.py --size 1MiB --key-size 3072 --repeat 5`
+> i `python tests/size_comparison.py` (vidi [Mjerenje po veličini dokumenta](#mjerenje-po-veličini-dokumenta)).
 
 1 MiB, RSA-3072, Windows _(verzija)_, _(procesor, broj jezgara, RAM)_,
 Python _(verzija)_, `pytest -q`: _(broj prošlih testova)_:
@@ -334,10 +336,17 @@ iz rada Ahialey et al. Kod kratkih poruka
 (Sinha) naš ukupni hibridni korak (~1,7 ms) je ispod njihovih RSA vremena
 (5–50 ms) i vremena potpisa (~10 ms).
 
-Za zadnji red se mjeri sa `--key-size 2048 --size 1KiB`, a za prvi sa veličinama
-iz rada (npr. `--size 251MiB`). Paket veći od 256 MiB demo ne može sačuvati u fajl
-(limit u `files/manager.py`), ali `speed_comparison.py` mjeri u memoriji i nema
-taj limit.
+Komande za kolone „Naša C verzija“ (veličine iz rada su u bajtovima, jer su u MB, ne MiB):
+
+```bash
+# Ahialey et al. i Murad i Rahouma
+python tests/size_comparison.py --backends c --sizes 251290000,503610000,751040000,1003990000
+# Sinha
+python tests/size_comparison.py --backends c --key-size 2048 --sizes 1KiB --repeat 9
+```
+
+Paket veći od 256 MiB demo ne može sačuvati u fajl (limit u `files/manager.py`),
+ali skripte u `tests/` mjere u memoriji i nemaju taj limit.
 
 ## Demo u terminalu
 
@@ -377,6 +386,23 @@ python tests/speed_comparison.py --size 1MiB --key-size 3072 --repeat 5
 Mjeri svaku operaciju za sve dostupne verzije i biblioteku i, pored ispisa,
 pravi izvještaj `demo-out/results-speed/brzina-<datum-vrijeme>.txt` sa podacima
 o sistemu (OS, broj jezgara, verzija Pythona). `--no-report` to isključuje.
+
+### Mjerenje po veličini dokumenta
+
+```bash
+python tests/size_comparison.py                                   # 1 KiB, 1 MiB, 10 MiB, 100 MiB, 1 GiB
+python tests/size_comparison.py --sizes 1KiB,10MiB --repeat 5     # druge veličine i broj ponavljanja
+python tests/size_comparison.py --backends bitsliced,c            # samo neke verzije
+python tests/size_comparison.py --key-size 2048                   # drugi RSA ključ
+```
+
+Za svaku veličinu i verziju (i biblioteku) ispisuje medijanu hibridne enkripcije /
+dekripcije, AES-GCM enkripcije / dekripcije i RSA-PSS potpisa / provjere, što
+odgovara tabelama u odjeljku [Brzine](#brzine). Veličine se zadaju kao `1KiB`, `10MiB`
+ili u bajtovima (1 GiB = `1024MiB`). Osnovna verzija se preskače iznad 100 MiB
+(oko 1,3 s po MiB), što mijenja `--max-python-size`. Cijelo pokretanje sa
+podrazumijevanim veličinama traje oko 15–20 minuta i za 1 GiB treba nekoliko GB
+slobodne memorije.
 
 ## Korištenje iz koda
 
@@ -526,7 +552,7 @@ doccrypt/
 │   ├── files/              # manager.py (fajlovi), serialization.py (JSON)
 │   ├── benchmark/          # sljedeći korak
 │   └── reports/            # sljedeći korak
-└── tests/                  # 394 testa + speed_comparison.py
+└── tests/                  # 394 testa + speed_comparison.py, size_comparison.py
 ```
 
 Ne ide u git (`.gitignore`): `.venv/`, `demo-out/` (fajlovi i izvještaji dema i
