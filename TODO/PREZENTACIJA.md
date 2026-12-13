@@ -381,7 +381,7 @@ potpis; nepodržana verzija; nepoznat algoritam; Eve dešifruje Bobov paket; Eve
 predstavlja kao Alice. **Svi odbijeni, bez izlaznog fajla.** Demo poredi i sve
 verzije sa bibliotekom i pravi izvještaj u `demo-out/results/`.
 
-**Testovi (394, `pytest`):**
+**Testovi (398, `pytest`):**
 
 - zvanični test vektori (AES FIPS 197 za sve veličine ključa, AES-GCM 13–16);
 - S-box kolo na svih 256 ulaza; bitsliced = blok po blok; paralelni GCM = jedan proces;
@@ -395,7 +395,7 @@ Komande sa slajda:
 ```bash
 doccrypt-demo                     # cijeli tok, 9 napada, poređenje verzija
 python tests/speed_comparison.py  # brzine po operacijama -> demo-out/results-speed/
-pytest -q                         # 394 testa
+pytest -q                         # 398 testova
 ```
 
 ---
@@ -441,7 +441,7 @@ Brojke se mogu ponoviti sa `python tests/speed_comparison.py`.
 
 **Četiri zaključka:**
 
-1. **Tačno** — potvrđeno test vektorima i poređenjem sa OpenSSL-om; 394 testa, svih
+1. **Tačno** — potvrđeno test vektorima i poređenjem sa OpenSSL-om; 398 testova, svih
    9 napada odbijeno.
 2. **Prvo mjeriti** — AES-CTR je 93% vremena; binarni format (0,2%) je odbačen.
 3. **Bitslicing** — svi blokovi odjednom + sva jezgra: ~25× bez ijedne linije C-a.
@@ -473,7 +473,7 @@ source .venv/bin/activate
 doccrypt-demo                                        # cijeli tok + poređenje verzija
 DOCCRYPT_BACKEND=python doccrypt-demo --no-compare   # samo osnovna verzija
 python tests/speed_comparison.py                     # tabela brzina po operacijama
-pytest -q                                            # 394 testa
+pytest -q                                            # 398 testova
 ```
 
 Struktura kriptografskog dijela:

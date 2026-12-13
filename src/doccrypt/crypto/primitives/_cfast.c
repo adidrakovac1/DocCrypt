@@ -1,8 +1,12 @@
 /*
  * DocCrypt C backend: our own C implementation of the two hot spots.
  *
- *   gcm(round_keys, rounds, nonce, data, aad, encrypt) -> (output, tag)
+ *   gcm(round_keys, rounds, nonce, data, aad, encrypt[, threads]) -> (output, tag)
  *       AES-CTR + GHASH exactly as in gcm.py (NIST SP 800-38D, 96-bit nonce).
+ *       The data is split into 1 MiB chunks that `threads` native threads
+ *       (POSIX threads or Win32 threads) process in parallel; each chunk's
+ *       GHASH is combined as Y = Y * H^m xor G_chunk, so the result is
+ *       identical for any number of threads.
  *       The tag is compared in Python; on decryption the caller discards the
  *       output unless the tag matches.
  *
@@ -23,6 +27,13 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
 
 /* ------------------------------------------------------------------------ */
 /* AES                                                                      */
@@ -165,24 +176,169 @@ static u128 ghash_update(const u128 *table, u128 y, const uint8_t *data, Py_ssiz
     return y;
 }
 
+/* Generic GF(2^128) multiplication (SP 800-38D, Algorithm 1), like _gf_mult
+ * in gcm.py. Only used to combine chunk results, so speed does not matter. */
+static u128 gf_mult(u128 x, u128 y)
+{
+    u128 z = {0, 0}, v = y;
+    for (int i = 0; i < 128; i++) {
+        uint64_t bit = i < 64 ? (x.hi >> (63 - i)) & 1 : (x.lo >> (127 - i)) & 1;
+        if (bit) { z.hi ^= v.hi; z.lo ^= v.lo; }
+        uint64_t carry = v.lo & 1;
+        v.lo = (v.lo >> 1) | (v.hi << 63);
+        v.hi >>= 1;
+        if (carry) v.hi ^= 0xE100000000000000ULL;
+    }
+    return z;
+}
+
+static u128 gf_pow(u128 h, uint64_t e)
+{
+    u128 r = {0x8000000000000000ULL, 0};  /* multiplicative identity */
+    while (e) {
+        if (e & 1) r = gf_mult(r, h);
+        h = gf_mult(h, h);
+        e >>= 1;
+    }
+    return r;
+}
+
+/* ---- Parallel CTR + GHASH over 1 MiB chunks ---------------------------- */
+
+#define GCM_CHUNK_BYTES ((Py_ssize_t)1 << 20)  /* multiple of 16 */
+#define GCM_MAX_THREADS 64
+
+#ifdef _WIN32
+typedef CRITICAL_SECTION gcm_lock_t;
+#define LOCK_INIT(l) InitializeCriticalSection(l)
+#define LOCK_FREE(l) DeleteCriticalSection(l)
+#define LOCK(l) EnterCriticalSection(l)
+#define UNLOCK(l) LeaveCriticalSection(l)
+#else
+typedef pthread_mutex_t gcm_lock_t;
+#define LOCK_INIT(l) pthread_mutex_init(l, NULL)
+#define LOCK_FREE(l) pthread_mutex_destroy(l)
+#define LOCK(l) pthread_mutex_lock(l)
+#define UNLOCK(l) pthread_mutex_unlock(l)
+#endif
+
+typedef struct {
+    const uint32_t *rk;
+    int rounds;
+    const uint8_t *nonce;     /* 12 bytes */
+    const uint8_t *in;
+    uint8_t *out;
+    Py_ssize_t len;
+    int encrypt;
+    const u128 *table;        /* GHASH tables for H */
+    u128 *partials;           /* GHASH of each chunk, starting from 0 */
+    Py_ssize_t nchunks;
+    Py_ssize_t next;          /* next chunk to take, guarded by lock */
+    gcm_lock_t lock;
+} gcm_job;
+
+/* CTR-transform chunk c and GHASH its ciphertext in the same pass. */
+static void gcm_chunk(gcm_job *j, Py_ssize_t c)
+{
+    Py_ssize_t start = c * GCM_CHUNK_BYTES;
+    Py_ssize_t end = start + GCM_CHUNK_BYTES < j->len ? start + GCM_CHUNK_BYTES : j->len;
+    uint8_t cb[16], ks[16];
+    memcpy(cb, j->nonce, 12);
+    /* Block i uses counter inc32^(i+1)(J0) = 2 + i (mod 2^32). */
+    uint32_t ctr = (uint32_t)2 + (uint32_t)(start / 16);
+    u128 y = {0, 0};
+    for (Py_ssize_t i = start; i < end; i += 16) {
+        PUTU32(cb + 12, ctr);
+        ctr++;
+        aes_encrypt(j->rk, j->rounds, cb, ks);
+        Py_ssize_t n = end - i < 16 ? end - i : 16;
+        for (Py_ssize_t k = 0; k < n; k++) j->out[i + k] = j->in[i + k] ^ ks[k];
+        const uint8_t *ct = j->encrypt ? j->out + i : j->in + i;
+        if (n == 16) {
+            y.hi ^= load64(ct);
+            y.lo ^= load64(ct + 8);
+        } else {
+            uint8_t last[16] = {0};
+            memcpy(last, ct, (size_t)n);
+            y.hi ^= load64(last);
+            y.lo ^= load64(last + 8);
+        }
+        y = ghash_block(j->table, y);
+    }
+    j->partials[c] = y;
+}
+
+static void gcm_worker(gcm_job *j)
+{
+    for (;;) {
+        LOCK(&j->lock);
+        Py_ssize_t c = j->next++;
+        UNLOCK(&j->lock);
+        if (c >= j->nchunks) return;
+        gcm_chunk(j, c);
+    }
+}
+
+#ifdef _WIN32
+static DWORD WINAPI gcm_thread(LPVOID arg) { gcm_worker((gcm_job *)arg); return 0; }
+#else
+static void *gcm_thread(void *arg) { gcm_worker((gcm_job *)arg); return NULL; }
+#endif
+
+/* Runs gcm_worker on `threads` threads (this one included). If a thread
+ * cannot be started, the others simply take over its chunks. */
+static void gcm_run_parallel(gcm_job *j, int threads)
+{
+    int extra = 0;
+#ifdef _WIN32
+    HANDLE handles[GCM_MAX_THREADS];
+    for (int t = 1; t < threads; t++) {
+        HANDLE hnd = CreateThread(NULL, 0, gcm_thread, j, 0, NULL);
+        if (hnd == NULL) break;
+        handles[extra++] = hnd;
+    }
+    gcm_worker(j);
+    for (int t = 0; t < extra; t++) {
+        WaitForSingleObject(handles[t], INFINITE);
+        CloseHandle(handles[t]);
+    }
+#else
+    pthread_t ids[GCM_MAX_THREADS];
+    for (int t = 1; t < threads; t++) {
+        if (pthread_create(&ids[extra], NULL, gcm_thread, j) != 0) break;
+        extra++;
+    }
+    gcm_worker(j);
+    for (int t = 0; t < extra; t++) pthread_join(ids[t], NULL);
+#endif
+}
+
 static PyObject *py_gcm(PyObject *self, PyObject *args)
 {
     Py_buffer rkbuf, nonce, data, aad;
-    int rounds, encrypt;
+    int rounds, encrypt, threads = 1;
     (void)self;
-    if (!PyArg_ParseTuple(args, "y*iy*y*y*p", &rkbuf, &rounds, &nonce, &data, &aad, &encrypt))
+    if (!PyArg_ParseTuple(args, "y*iy*y*y*p|i", &rkbuf, &rounds, &nonce, &data, &aad,
+                          &encrypt, &threads))
         return NULL;
 
     PyObject *result = NULL, *out = NULL;
-    u128 *table = NULL;
+    u128 *table = NULL, *partials = NULL;
     if ((rounds != 10 && rounds != 12 && rounds != 14) ||
         rkbuf.len != 16 * (rounds + 1) || nonce.len != 12) {
         PyErr_SetString(PyExc_ValueError, "invalid round keys or nonce");
         goto done;
     }
-    out = PyBytes_FromStringAndSize(NULL, data.len);
+    Py_ssize_t len = data.len;
+    Py_ssize_t nchunks = (len + GCM_CHUNK_BYTES - 1) / GCM_CHUNK_BYTES;
+    if (threads < 1) threads = 1;
+    if (threads > GCM_MAX_THREADS) threads = GCM_MAX_THREADS;
+    if (threads > nchunks) threads = nchunks > 0 ? (int)nchunks : 1;
+
+    out = PyBytes_FromStringAndSize(NULL, len);
     table = (u128 *)malloc(sizeof(u128) * 16 * 256);
-    if (out == NULL || table == NULL) {
+    partials = (u128 *)malloc(sizeof(u128) * (size_t)(nchunks > 0 ? nchunks : 1));
+    if (out == NULL || table == NULL || partials == NULL) {
         PyErr_NoMemory();
         goto done;
     }
@@ -194,29 +350,43 @@ static PyObject *py_gcm(PyObject *self, PyObject *args)
     const uint8_t *in = (const uint8_t *)data.buf;
     uint8_t *o = (uint8_t *)PyBytes_AS_STRING(out);
     uint8_t tag[16];
-    Py_ssize_t len = data.len;
 
     Py_BEGIN_ALLOW_THREADS
-    uint8_t zero[16] = {0}, hb[16], j0[16], cb[16], ks[16];
+    uint8_t zero[16] = {0}, hb[16], j0[16];
     aes_encrypt(rk, rounds, zero, hb);
     u128 h = {load64(hb), load64(hb + 8)};
     ghash_tables(h, table);
 
     memcpy(j0, nonce.buf, 12);
     j0[12] = j0[13] = j0[14] = 0; j0[15] = 1;
-    memcpy(cb, j0, 16);
-    uint32_t ctr = 1;
-    for (Py_ssize_t i = 0; i < len; i += 16) {
-        ctr += 1; /* inc32: wraps modulo 2^32 */
-        PUTU32(cb + 12, ctr);
-        aes_encrypt(rk, rounds, cb, ks);
-        Py_ssize_t n = len - i < 16 ? len - i : 16;
-        for (Py_ssize_t k = 0; k < n; k++) o[i + k] = in[i + k] ^ ks[k];
-    }
 
+    gcm_job job;
+    job.rk = rk;
+    job.rounds = rounds;
+    job.nonce = (const uint8_t *)nonce.buf;
+    job.in = in;
+    job.out = o;
+    job.len = len;
+    job.encrypt = encrypt;
+    job.table = table;
+    job.partials = partials;
+    job.nchunks = nchunks;
+    job.next = 0;
+    LOCK_INIT(&job.lock);
+    gcm_run_parallel(&job, threads);
+    LOCK_FREE(&job.lock);
+
+    /* Continuing GHASH from state y over m blocks gives y * H^m xor G. */
     u128 y = {0, 0};
     y = ghash_update(table, y, (const uint8_t *)aad.buf, aad.len);
-    y = ghash_update(table, y, encrypt ? o : in, len);
+    u128 h_full = gf_pow(h, (uint64_t)(GCM_CHUNK_BYTES / 16));
+    for (Py_ssize_t c = 0; c < nchunks; c++) {
+        Py_ssize_t bytes = c + 1 < nchunks ? GCM_CHUNK_BYTES : len - c * GCM_CHUNK_BYTES;
+        u128 hm = bytes == GCM_CHUNK_BYTES ? h_full : gf_pow(h, (uint64_t)((bytes + 15) / 16));
+        y = gf_mult(y, hm);
+        y.hi ^= partials[c].hi;
+        y.lo ^= partials[c].lo;
+    }
     uint8_t lengths[16];
     store64(lengths, (uint64_t)aad.len * 8);
     store64(lengths + 8, (uint64_t)len * 8);
@@ -234,6 +404,7 @@ static PyObject *py_gcm(PyObject *self, PyObject *args)
 done:
     Py_XDECREF(out);
     free(table);
+    free(partials);
     PyBuffer_Release(&rkbuf);
     PyBuffer_Release(&nonce);
     PyBuffer_Release(&data);
@@ -469,7 +640,7 @@ done:
 /* ------------------------------------------------------------------------ */
 
 static PyMethodDef methods[] = {
-    {"gcm", py_gcm, METH_VARARGS, "AES-CTR + GHASH: (round_keys, rounds, nonce, data, aad, encrypt) -> (out, tag)."},
+    {"gcm", py_gcm, METH_VARARGS, "AES-CTR + GHASH: (round_keys, rounds, nonce, data, aad, encrypt[, threads]) -> (out, tag)."},
     {"modexp", py_modexp, METH_VARARGS, "Montgomery modexp on little-endian limb byte strings."},
     {NULL, NULL, 0, NULL},
 };

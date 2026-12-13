@@ -10,7 +10,7 @@ aplikacije: šta je urađeno, kako je urađeno i šta je još ostalo.
 | 1. Kriptografija | ✅ Urađeno — vlastita implementacija, **tri verzije** | `src/doccrypt/crypto/` |
 | 2. Fajlovi i serijalizacija | ✅ Urađeno | `src/doccrypt/files/` |
 | 3. Benchmark i izvještaji | ⏳ **Sljedeći korak** (postoji samo skripta za poređenje brzine) | `src/doccrypt/benchmark/`, `src/doccrypt/reports/` |
-| 4. Testovi i sigurnosne provjere | ✅ 394 testa prolaze (ostaje dio za benchmark) | `tests/` |
+| 4. Testovi i sigurnosne provjere | ✅ 398 testova prolaze (ostaje dio za benchmark) | `tests/` |
 | 5. Aplikacija | ⏳ **Sljedeći korak: desktop aplikacija** (postoji demo u terminalu) | `src/doccrypt/demo.py` |
 | 6. Prezentacija za vježbu | ✅ Urađeno | `TODO/PREZENTACIJA.md` (+ lokalni `.pptx`) |
 
@@ -326,7 +326,7 @@ benchmark modul još nije urađen.
   `pip install -e ".[dev]"` → `pytest`, `cryptography`.)*
 
 > [!NOTE]
-> **Rezime — testovi** (394, svi prolaze; `pytest -q`)
+> **Rezime — testovi** (398, svi prolaze; `pytest -q`)
 >
 > | Fajl | Šta provjerava |
 > | --- | --- |
@@ -403,7 +403,7 @@ benchmark modul još nije urađen.
 ```bash
 source .venv/bin/activate
 pip install -e ".[dev]"                              # gradi i C verziju ako postoji kompajler
-pytest -q                                            # 394 testa
+pytest -q                                            # 398 testova
 doccrypt-demo                                        # tok, 9 napada, poređenje verzija
 DOCCRYPT_BACKEND=python doccrypt-demo --no-compare   # samo osnovna verzija
 python tests/speed_comparison.py                     # brzine po operacijama

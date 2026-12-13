@@ -11,7 +11,7 @@ poruke na engleskom. Odgovaraj kratko, na bosanskom.
 ```bash
 source .venv/bin/activate
 pip install -e ".[dev]"            # ponovo nakon izmjene _cfast.c
-pytest -q                          # 394 testa, ~15 s
+pytest -q                          # 398 testova, ~15 s
 pytest -q tests/test_hybrid.py     # samo jedan modul
 doccrypt-demo [--backend python|bitsliced|c] [--no-compare] [--size 5MiB]
 python tests/speed_comparison.py   # brzine po operacijama

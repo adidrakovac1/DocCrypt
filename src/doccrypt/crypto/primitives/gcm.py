@@ -21,6 +21,7 @@ what SP 800-38D recommends.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from typing import Any
 
@@ -136,6 +137,53 @@ def _worker_count(nbytes: int, workers: int | None) -> int:
     return max(1, min(workers, nbytes // MIN_CHUNK_BYTES or 1))
 
 
+def _run_c(
+    cipher: AES,
+    nonce: bytes,
+    data: bytes,
+    aad: bytes,
+    encrypting: bool,
+    workers: int | None,
+    side_task: tuple[Callable[..., Any], tuple[Any, ...]] | None,
+) -> tuple[bytes, bytes, Any]:
+    """C backend: native threads instead of worker processes.
+
+    The C code releases the GIL, so for large inputs the side task (signing:
+    SHA-256 in ``hashlib`` and modexp in C, which release it too) runs in this
+    thread while another thread runs AES-GCM.
+    """
+    if workers is None:
+        threads = 1 if len(data) < PARALLEL_MIN_BYTES else _pool.max_workers()
+    else:
+        threads = max(1, workers)
+    round_keys = cipher._round_key_bytes
+    if side_task is None or threads == 1:
+        output, tag = backend.c_gcm(round_keys, nonce, data, aad, encrypting, threads)
+        extra = side_task[0](*side_task[1]) if side_task is not None else None
+        return output, tag, extra
+
+    if threads > 2:
+        threads -= 1  # leave one core for the side task
+    box: dict[str, Any] = {}
+
+    def encrypt() -> None:
+        try:
+            box["result"] = backend.c_gcm(round_keys, nonce, data, aad, encrypting, threads)
+        except BaseException as exc:  # re-raised below in the calling thread
+            box["error"] = exc
+
+    worker = threading.Thread(target=encrypt, name="doccrypt-gcm")
+    worker.start()
+    try:
+        extra = side_task[0](*side_task[1])
+    finally:
+        worker.join()
+    if "error" in box:
+        raise box["error"]
+    output, tag = box["result"]
+    return output, tag, extra
+
+
 def _run(
     key: bytes,
     nonce: bytes,
@@ -160,10 +208,7 @@ def _run(
     cipher = AES(key)
     name = backend.current()
     if name == "c":
-        # Our C implementation: one process is already faster than the pool.
-        output, tag = backend.c_gcm(cipher._round_key_bytes, nonce, data, aad, encrypting)
-        extra = side_task[0](*side_task[1]) if side_task is not None else None
-        return output, tag, extra
+        return _run_c(cipher, nonce, data, aad, encrypting, workers, side_task)
 
     h = cipher.encrypt_int(0)
     j0 = (int.from_bytes(nonce, "big") << 32) | 1
@@ -221,9 +266,10 @@ def gcm_encrypt(
     """Encrypt and authenticate. Returns ``(ciphertext, tag)``.
 
     Args:
-        workers: Number of processes to use. ``None`` picks automatically
-            (all CPU cores, capped by ``DOCCRYPT_WORKERS``, for inputs of at
-            least 128 KiB); ``1`` forces a single process.
+        workers: Number of processes to use (threads for the ``c``
+            backend). ``None`` picks automatically (all CPU cores, capped by
+            ``DOCCRYPT_WORKERS``, for inputs of at least 128 KiB); ``1``
+            forces a single process.
     """
     ciphertext, tag, _ = _run(key, nonce, plaintext, aad, True, workers)
     return ciphertext, tag

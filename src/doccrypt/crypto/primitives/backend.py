@@ -83,9 +83,15 @@ def use(name: str) -> Generator[None, None, None]:
 
 
 def c_gcm(round_keys: list[bytes], nonce: bytes, data: bytes, aad: bytes,
-          encrypt: bool) -> tuple[bytes, bytes]:
-    """AES-CTR + GHASH in C; ``round_keys`` are the 16-byte AES round keys."""
-    return _cfast.gcm(b"".join(round_keys), len(round_keys) - 1, nonce, data, aad, encrypt)
+          encrypt: bool, threads: int = 1) -> tuple[bytes, bytes]:
+    """AES-CTR + GHASH in C; ``round_keys`` are the 16-byte AES round keys.
+
+    ``threads`` native threads process 1 MiB chunks in parallel; the result
+    does not depend on the number of threads.
+    """
+    return _cfast.gcm(
+        b"".join(round_keys), len(round_keys) - 1, nonce, data, aad, encrypt, threads
+    )
 
 
 def c_powmod(base: int, exponent: int, modulus: int) -> int:

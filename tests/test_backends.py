@@ -77,6 +77,22 @@ def test_c_powmod_matches_pow(bits):
         assert backend.c_powmod(base, exponent, modulus) == pow(base, exponent, modulus)
 
 
+@pytest.mark.skipif(not backend.c_available(), reason="C extension not built")
+@pytest.mark.parametrize("size", [(1 << 20) - 1, 1 << 20, (1 << 20) + 17, 3 * (1 << 20) + 5])
+def test_c_gcm_threads_match_reference(size):
+    """Multi-chunk C GCM: same result for any thread count, equal to OpenSSL."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    key, nonce, aad = os.urandom(32), os.urandom(12), os.urandom(13)
+    data = os.urandom(size)
+    expected = AESGCM(key).encrypt(nonce, data, aad)
+    with backend.use("c"):
+        for workers in (1, 2, 3, 8):
+            ciphertext, tag = gcm_encrypt(key, nonce, data, aad, workers=workers)
+            assert ciphertext + tag == expected
+            assert gcm_decrypt(key, nonce, ciphertext, tag, aad, workers=workers) == data
+
+
 def test_unknown_backend_rejected(monkeypatch):
     with pytest.raises(ValueError):
         with backend.use("rust"):
