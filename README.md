@@ -456,9 +456,9 @@ Svako pokretanje pravi novi folder `demo-out/benchmark/<datum-vrijeme>/`
 | --- | --- |
 | `samples.csv` | svako pojedinačno mjerenje: verzija, ključ, veličina, faza, redni broj, sekunde |
 | `summary.txt` | sistem i postavke, pa za svaku veličinu tabela medijana i tabela p10–p90 po fazi i verziji |
-| `hybrid.png` / `.pdf` | hibridna enkripcija i dekripcija u odnosu na veličinu dokumenta |
-| `phases.png` / `.pdf` | svih šest faza i dva hibrida, jedan panel po fazi |
-| `literature-ahialey.png`, `literature-murad.png`, `literature-sinha.png` (+ `.pdf`) | samo ako je mjerena postavka iz rada (veličine iz rada Ahialey et al.; za Sinha 1 KiB sa RSA-2048): naša najbolja verzija prema vremenima iz radova |
+| `hybrid.png`  | hibridna enkripcija i dekripcija u odnosu na veličinu dokumenta |
+| `phases.png`  | svih šest faza i dva hibrida, jedan panel po fazi |
+| `literature-ahialey.png`, `literature-murad.png`, `literature-sinha.png` | samo ako je mjerena postavka iz rada (veličine iz rada Ahialey et al.; za Sinha 1 KiB sa RSA-2048): naša najbolja verzija prema vremenima iz radova |
 
 Grafikoni imaju log skale na obje ose, liniju za medijanu i traku za raspon
 p10–p90. Svaka verzija ima svoju boju (paleta provjerena za daltonizam) i svoj
