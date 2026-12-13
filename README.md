@@ -237,14 +237,14 @@ Verzija se bira varijablom `DOCCRYPT_BACKEND=python|bitsliced|c`, opcijom
 
 | | macOS | Windows |
 | --- | --- | --- |
-| Računar | MacBook Air (Mac16,13) | _(model računara)_ |
-| Procesor | Apple M4, 10 jezgara (4 brza + 6 štedljivih) | AMD Ryzen 7 5825U, 8 jezgara / 16 niti, _(takt)_ |
-| RAM | 16 GB | _(npr. 16 GB DDR4)_ |
-| Disk | 256 GB SSD | _(veličina i tip)_ |
-| Operativni sistem | macOS 27.2.1 | Windows 11 Pro (build 26300) |
+| Računar | MacBook Air (Mac16,13) | Dell Vostro 5625 |
+| Procesor | Apple M4, 10 jezgara (4 brza + 6 štedljivih) | AMD Ryzen 7 5825U, 8 jezgara / 16 niti, 2,0 GHz (do 4,5 GHz), L3 16 MB |
+| RAM | 16 GB | 16 GB DDR4-3200 (2 × 8 GB) |
+| Disk | 256 GB SSD | 512 GB NVMe SSD (SK hynix BC711) |
+| Grafika | integrisana (M4) | integrisana AMD Radeon (ne koristi se pri mjerenju) |
+| Operativni sistem | macOS 27.2.1 | Windows 11 Pro 26H2 (build 26300) |
 | Python | 3.15.2 | 3.13.18 |
 | C kompajler | Apple clang 21.0.0 (`-O3`) | MSVC 14.44 (`/O2`) |
-| Napajanje | _(na punjaču / baterija)_ | _(na punjaču / baterija)_ |
 
 #### macOS
 
