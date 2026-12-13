@@ -53,8 +53,9 @@ Upute po operativnom sistemu su ispod.
   - macOS: `xcode-select --install`
   - Debian/Ubuntu: `sudo apt install build-essential python3-dev`
     (Fedora: `sudo dnf install gcc python3-devel`)
-  - Windows: [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
-    (radno okruženje „Desktop development with C++”)
+  - Windows: MSVC iz [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+    (radno okruženje „Desktop development with C++”, sa Windows SDK-om); VS Code
+    nije dovoljan jer nema kompajler. Detalji u odjeljku [Windows](#windows-powershell).
 
 ### macOS
 
@@ -87,20 +88,49 @@ distribucije, `pyenv` ili `uv`.
 
 ### Windows (PowerShell)
 
-Instaliraj Python sa [python.org](https://www.python.org/downloads/windows/)
+**1. Python i Git.** Instaliraj Python sa [python.org](https://www.python.org/downloads/windows/)
 (označi **„Add python.exe to PATH”**) i [Git for Windows](https://git-scm.com/download/win),
-ili preko `winget install Python.Python.3.12 Git.Git`. Zatim:
+ili preko `winget install Python.Python.3.13 Git.Git`.
+
+**2. C kompajler (opcionalno, za C verziju).** Python na Windowsu je izgrađen sa
+MSVC-om, pa i C ekstenzija traži MSVC (MinGW/gcc nije podržan). Ako Visual Studio
+nije instaliran, dovoljni su samostalni Build Tools:
+
+```powershell
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+
+Ako je Visual Studio već instaliran, u *Visual Studio Installer* → *Modify* dodaj
+„Desktop development with C++” (MSVC v143 i Windows 11 SDK). Nakon instalacije
+otvori novi terminal.
+
+**3. Projekat.**
 
 ```powershell
 git clone <url-repozitorija> doccrypt
 cd doccrypt
-py -m venv .venv
+py -0p                              # provjera: koji Python će biti korišten
+py -3.13 -m venv .venv
 .venv\Scripts\Activate.ps1          # u cmd: .venv\Scripts\activate.bat
 pip install -e ".[dev]"
+python -c "from doccrypt.crypto.primitives import backend; print(backend.available())"
 ```
 
+Zadnja komanda treba da ispiše `['python', 'bitsliced', 'c']`. Ako `'c'` nedostaje,
+gradnja C verzije nije uspjela, ali instalacija to prijavljuje samo kao upozorenje.
+Grešku pokazuje `pip install -e . -v`:
+
+- `Microsoft Visual C++ 14.0 or greater is required`: nema MSVC-a (korak 2) ili
+  terminal nije ponovo otvoren nakon instalacije.
+- `Cannot open include file: 'Python.h'`, a Python pri pokretanju ispisuje
+  `Could not find platform independent libraries <prefix>`: Python instalacija je
+  oštećena (npr. `python.exe` i `Lib`/`include` su u različitim folderima). Ponovo
+  instaliraj Python sa python.org ili napravi venv preko `uv` (ispod), obriši
+  `.venv` i ponovi korak 3.
+
 Ako PowerShell odbije aktivaciju, jednom pokreni
-`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. Ako se `.venv` ne može
+obrisati jer je `python.exe` zauzet, zatvori editor (npr. VS Code) koji ga koristi.
 
 ### Alternativa: `uv` (sve platforme)
 
@@ -108,6 +138,10 @@ Ako PowerShell odbije aktivaciju, jednom pokreni
 uv venv
 uv pip install -e ".[dev]"
 ```
+
+`uv` sam preuzima ispravan Python sa zaglavljima, pa zaobilazi oštećenu sistemsku
+instalaciju. Na Windowsu je tada najsigurnije:
+`uv venv --python 3.13 --python-preference only-managed .venv`.
 
 ### Provjera instalacije
 
@@ -119,7 +153,8 @@ python -c "from doccrypt.crypto.primitives import backend; print(backend.availab
 Svi testovi treba da prođu (394; bez C kompajlera 375 prođe, a 19 testova za C
 verziju se preskače). Druga komanda ispisuje dostupne verzije i aktivnu, npr.
 `['python', 'bitsliced', 'c'] c`. Ako se mijenja `_cfast.c`, ponovo pokreni
-`pip install -e .`.
+`pip install -e .`. Na Windowsu se još 2 testa POSIX dozvola fajlova preskaču
+(392 prođe sa C kompajlerom, 373 bez njega).
 
 ## Kako radi (protokol)
 
@@ -265,53 +300,64 @@ Kod OpenSSL-a je obrnuto: SHA-256 (0,67 s) traje duže od samog AES-GCM-a (0,23 
 
 #### Windows
 
-> ⏳ Još nije izmjereno. Popuniti nakon pokretanja na Windows uređaju:
-> `pytest -q`, `python tests/speed_comparison.py --size 1MiB --key-size 3072 --repeat 5`
-> i `python tests/size_comparison.py` (vidi [Mjerenje po veličini dokumenta](#mjerenje-po-veličini-dokumenta)).
-
-1 MiB, RSA-3072, Windows _(verzija)_, _(procesor, broj jezgara, RAM)_,
-Python _(verzija)_, `pytest -q`: _(broj prošlih testova)_:
+1 MiB, RSA-3072, Windows 11 Pro (build 26300), AMD Ryzen 7 5825U (8 jezgara /
+16 niti, 15 GB), Python 3.13.18, C verzija kompajlirana sa MSVC 14.44 (`/O2`),
+`pytest -q`: 392 prošla, 2 preskočena (POSIX dozvole fajlova). Medijana mjerenja
+(`python tests/speed_comparison.py --size 1MiB --key-size 3072 --repeat 5`):
 
 | Operacija | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| Generisanje RSA ključa | | | | |
-| AES-256-GCM enkripcija | | | | |
-| RSA-OAEP odmotavanje | | | | |
-| RSA-PSS potpis | | | | |
-| RSA-PSS provjera | | | | |
-| Hibridna enkripcija | | | | |
-| Hibridna dekripcija | | | | |
-| **Ubrzanje vs. osnovna** | 1× | | | |
+| Generisanje RSA ključa | ~1,8 s | ~0,7 s | ~0,25 s | ~0,08 s |
+| AES-256-GCM enkripcija | 1111 ms | 58 ms | 8,5 ms | 0,47 ms |
+| RSA-OAEP odmotavanje | 17 ms | 17 ms | 4,6 ms | 1,7 ms |
+| RSA-PSS potpis | 18 ms | 18 ms | 4,7 ms | 2,2 ms |
+| RSA-PSS provjera | 0,8 ms | 0,8 ms | 0,9 ms | 0,5 ms |
+| Hibridna enkripcija | 1131 ms | 63 ms | 12 ms | 2,5 ms |
+| Hibridna dekripcija | 1115 ms | 78 ms | 13 ms | 2,5 ms |
+| **Ubrzanje vs. osnovna** | 1× | **~16×** | **~90×** | ~450× |
 
-Hibridna enkripcija / dekripcija po veličini dokumenta, RSA-3072:
+MSVC nema 128-bitni cijeli tip (`__int128`), pa C verzija na Windowsu za
+Montgomery množenje koristi posebnu granu sa `_umul128` / `_addcarry_u64`
+(i dalje 64-bitni dijelovi). Na macOS-u i Linuxu se prevodi isti kod kao ranije.
+Kao i na macOS-u, C verzija je kod RSA operacija ~2–3× sporija od OpenSSL-a.
+
+Hibridna enkripcija / dekripcija po veličini dokumenta, RSA-3072
+(`python tests/size_comparison.py`, medijana od 3 mjerenja; osnovna verzija na
+100 MiB i bitsliced na 1 GiB: 1 mjerenje):
 
 | Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| 1 KiB | | | | |
-| 1 MiB | | | | |
-| 10 MiB | | | | |
-| 100 MiB | | | | |
-| 1 GiB | | | | |
+| 1 KiB | 19 / 20 ms | 20 / 21 ms | 4,9 / 4,9 ms | 1,6 / 1,6 ms |
+| 1 MiB | 1136 / 1125 ms | 56 / 74 ms | 11,5 / 11,5 ms | 2,5 / 2,5 ms |
+| 10 MiB | 11,5 / 11,1 s | 0,39 / 0,41 s | 78 / 79 ms | 13 / 12 ms |
+| 100 MiB | 111 / 113 s | 3,3 / 3,2 s | 0,66 / 0,66 s | 85 / 85 ms |
+| 1 GiB | nije mjereno | 41 / 39 s | 7,4 / 7,1 s | 1,07 / 0,92 s |
 
 AES-256-GCM enkripcija / dekripcija:
 
 | Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| 1 KiB | | | | |
-| 1 MiB | | | | |
-| 10 MiB | | | | |
-| 100 MiB | | | | |
-| 1 GiB | | | | |
+| 1 KiB | 2,4 / 2,4 ms | 2,4 / 2,4 ms | 0,04 / 0,05 ms | < 0,01 ms |
+| 1 MiB | 1129 / 1097 ms | 56 / 53 ms | 6,4 / 6,1 ms | 0,37 / 0,38 ms |
+| 10 MiB | 13,7 / 12,6 s | 368 / 381 ms | 67 / 67 ms | 4,1 / 4,0 ms |
+| 100 MiB | 114 / 111 s | 3,1 / 3,1 s | 0,61 / 0,61 s | 36 / 36 ms |
+| 1 GiB | nije mjereno | 38,2 / 38,3 s | 6,7 / 6,7 s | 0,40 / 0,40 s |
 
 RSA-PSS potpis / provjera:
 
 | Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| 1 KiB | | | | |
-| 1 MiB | | | | |
-| 10 MiB | | | | |
-| 100 MiB | | | | |
-| 1 GiB | | | | |
+| 1 KiB | 17 / 0,3 ms | 18 / 0,3 ms | 4,4 / 0,4 ms | 1,6 / 0,04 ms |
+| 1 MiB | 18 / 0,8 ms | 21 / 0,9 ms | 4,6 / 0,8 ms | 2,0 / 0,6 ms |
+| 10 MiB | 25 / 5,8 ms | 26 / 5,6 ms | 10 / 6,2 ms | 7,2 / 5,5 ms |
+| 100 MiB | 70 / 51 ms | 69 / 51 ms | 53 / 48 ms | 50 / 48 ms |
+| 1 GiB | nije mjereno | 0,67 / 0,52 s | 0,51 / 0,54 s | 0,51 / 0,52 s |
+
+Na Windowsu je C verzija na velikim dokumentima ~7–8× sporija od OpenSSL-a
+(~145 MB/s), slično kao na macOS-u. Bitsliced verzija je na 1 MiB relativno
+sporija nego na macOS-u (~16× naspram ~25× brža od osnovne), vjerovatno zbog
+skupljeg pokretanja radnih procesa na Windowsu, a na 1 GiB je brža (41 s naspram
+56 s).
 
 #### Poređenje sa literaturom
 
@@ -321,15 +367,15 @@ istom veličinom ključa i dokumenta kao u radu.
 
 | Rad | Postavka u radu | Veličina | Rezultat u radu (enk / dek) | Naša C verzija, macOS (enk / dek) | Naša C verzija, Windows (enk / dek) |
 | --- | --- | --- | --- | --- | --- |
-| Ahialey et al., *Cureus J. Comput. Sci.* 2025, model RSA-AES | RSA-3072 + AES-256-GCM, Python 3.11.4, Intel i7-6600U 2,6 GHz, 8 GB, prosjek 100 mjerenja | 251,29 MB | 0,7052 / 0,7084 s | 1,65 / 1,65 s | |
-| | | 503,61 MB | 1,7151 / 1,6326 s | 3,32 / 3,31 s | |
-| | | 751,04 MB | 2,3526 / 2,2315 s | 4,95 / 4,93 s | |
-| | | 1003,99 MB | 3,4216 / 2,8129 s (~293–357 MB/s) | 6,64 / 6,59 s (~151 MB/s) | |
-| Murad i Rahouma, *Procedia Comput. Sci.* 194, 2021, model AES-RSA | AES + RSA (veličina ključa nije navedena), Python 3.9, Intel i7 2,59 GHz, 8 GB, 100 mjerenja | 100–500 MB | samo grafici; Double AES-RSA ~8 s za 500 MB | 3,32 s za 503,61 MB (RSA-3072, jednostruki AES) | |
-| Sinha, *TIJER* 13(4), 2026, poruke | RSA-2048 OAEP + AES-256-GCM + RSA-PSS, Flask web aplikacija | kratke poruke | AES ~0,1 ms, RSA 5–50 ms, potpis ~10 ms | 1 KiB, RSA-2048: 1,74 / 1,73 ms ukupno (AES + OAEP + PSS) | |
+| Ahialey et al., *Cureus J. Comput. Sci.* 2025, model RSA-AES | RSA-3072 + AES-256-GCM, Python 3.11.4, Intel i7-6600U 2,6 GHz, 8 GB, prosjek 100 mjerenja | 251,29 MB | 0,7052 / 0,7084 s | 1,65 / 1,65 s | 1,68 / 1,67 s |
+| | | 503,61 MB | 1,7151 / 1,6326 s | 3,32 / 3,31 s | 3,37 / 3,34 s |
+| | | 751,04 MB | 2,3526 / 2,2315 s | 4,95 / 4,93 s | 5,06 / 5,05 s |
+| | | 1003,99 MB | 3,4216 / 2,8129 s (~293–357 MB/s) | 6,64 / 6,59 s (~151 MB/s) | 6,79 / 6,79 s (~148 MB/s) |
+| Murad i Rahouma, *Procedia Comput. Sci.* 194, 2021, model AES-RSA | AES + RSA (veličina ključa nije navedena), Python 3.9, Intel i7 2,59 GHz, 8 GB, 100 mjerenja | 100–500 MB | samo grafici; Double AES-RSA ~8 s za 500 MB | 3,32 s za 503,61 MB (RSA-3072, jednostruki AES) | 3,37 s za 503,61 MB (RSA-3072, jednostruki AES) |
+| Sinha, *TIJER* 13(4), 2026, poruke | RSA-2048 OAEP + AES-256-GCM + RSA-PSS, Flask web aplikacija | kratke poruke | AES ~0,1 ms, RSA 5–50 ms, potpis ~10 ms | 1 KiB, RSA-2048: 1,74 / 1,73 ms ukupno (AES + OAEP + PSS) | 1 KiB, RSA-2048: 1,94 / 1,94 ms ukupno (AES + OAEP + PSS) |
 
 macOS mjerenja: Apple M4, RSA-3072 (osim reda Sinha), medijana od 3 mjerenja
-(9 za 1 KiB).
+(9 za 1 KiB). Windows mjerenja: AMD Ryzen 7 5825U, iste postavke.
 
 Zaključak: kod velikih fajlova naša C verzija je ~2× sporija od modela RSA-AES
 iz rada Ahialey et al. Kod kratkih poruka

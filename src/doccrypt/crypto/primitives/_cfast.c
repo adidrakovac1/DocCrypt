@@ -249,6 +249,13 @@ done:
 typedef uint64_t limb_t;
 typedef unsigned __int128 dlimb_t;
 #define LIMB_BYTES 8
+#elif defined(_MSC_VER) && defined(_M_X64)
+/* MSVC has no 128-bit integer type: use 64-bit limbs with the _umul128 /
+ * _addcarry_u64 / _subborrow_u64 intrinsics (see mont_mul_msvc64 below). */
+#include <intrin.h>
+typedef uint64_t limb_t;
+#define LIMB_BYTES 8
+#define MONT_MSVC64 1
 #else
 typedef uint32_t limb_t;
 typedef uint64_t dlimb_t;
@@ -273,6 +280,63 @@ static void store_limbs(uint8_t *dst, const limb_t *src, Py_ssize_t n)
     }
 }
 
+#if defined(MONT_MSVC64)
+/* lo64(a * b + t + *carry); the high 64 bits go to *carry. Cannot overflow:
+ * (2^64-1)^2 + 2 * (2^64-1) = 2^128 - 1. */
+static __forceinline uint64_t mac64(uint64_t a, uint64_t b, uint64_t t, uint64_t *carry)
+{
+    uint64_t hi;
+    uint64_t lo = _umul128(a, b, &hi);
+    hi += _addcarry_u64(0, lo, t, &lo);
+    hi += _addcarry_u64(0, lo, *carry, &lo);
+    *carry = hi;
+    return lo;
+}
+
+/* Same CIOS algorithm as the dlimb_t version of mont_mul below, with each
+ * 128-bit accumulator split into lo (stored limb) and carry (high limb). */
+static void mont_mul(limb_t *r, const limb_t *a, const limb_t *b, const limb_t *m,
+                     limb_t minv, Py_ssize_t n, limb_t *t)
+{
+    memset(t, 0, sizeof(limb_t) * (size_t)(n + 2));
+    for (Py_ssize_t i = 0; i < n; i++) {
+        uint64_t carry = 0;
+        uint64_t bi = b[i];
+        for (Py_ssize_t j = 0; j < n; j++)
+            t[j] = mac64(a[j], bi, t[j], &carry);
+        uint64_t s;
+        t[n + 1] = _addcarry_u64(0, t[n], carry, &s);
+        t[n] = s;
+
+        uint64_t q = t[0] * minv;
+        carry = 0;
+        (void)mac64(q, m[0], t[0], &carry);
+        for (Py_ssize_t j = 1; j < n; j++)
+            t[j - 1] = mac64(q, m[j], t[j], &carry);
+        unsigned char ovf = _addcarry_u64(0, t[n], carry, &s);
+        t[n - 1] = s;
+        t[n] = t[n + 1] + ovf;
+    }
+    /* Result is t[0..n] < 2m; subtract m once if needed. */
+    int ge = t[n] != 0;
+    if (!ge) {
+        ge = 1;
+        for (Py_ssize_t j = n - 1; j >= 0; j--) {
+            if (t[j] != m[j]) { ge = t[j] > m[j]; break; }
+        }
+    }
+    if (ge) {
+        unsigned char borrow = 0;
+        for (Py_ssize_t j = 0; j < n; j++) {
+            uint64_t d;
+            borrow = _subborrow_u64(borrow, t[j], m[j], &d);
+            r[j] = d;
+        }
+    } else {
+        memcpy(r, t, sizeof(limb_t) * (size_t)n);
+    }
+}
+#else
 /* r = a * b * R^-1 mod m (CIOS). t has n + 2 limbs of scratch space. */
 static void mont_mul(limb_t *r, const limb_t *a, const limb_t *b, const limb_t *m,
                      limb_t minv, Py_ssize_t n, limb_t *t)
@@ -321,6 +385,7 @@ static void mont_mul(limb_t *r, const limb_t *a, const limb_t *b, const limb_t *
         memcpy(r, t, sizeof(limb_t) * (size_t)n);
     }
 }
+#endif /* MONT_MSVC64 */
 
 #define WINDOW 5
 
