@@ -82,12 +82,13 @@ def human(n: int) -> str:
 
 
 def parse_size(text: str) -> int:
-    match = re.fullmatch(r"\s*(\d+)\s*(b|kib|kb|k|mib|mb|m)?\s*", text.lower())
+    match = re.fullmatch(r"\s*(\d+)\s*(b|kib|kb|k|mib|mb|m|gib|gb|g)?\s*", text.lower())
     if not match:
         raise argparse.ArgumentTypeError(f"invalid size: {text!r}")
     number, unit = int(match[1]), match[2] or "b"
     factor = {"b": 1, "k": 1024, "kb": 1024, "kib": 1024,
-              "m": 1024**2, "mb": 1024**2, "mib": 1024**2}[unit]
+              "m": 1024**2, "mb": 1024**2, "mib": 1024**2,
+              "g": 1024**3, "gb": 1024**3, "gib": 1024**3}[unit]
     return number * factor
 
 

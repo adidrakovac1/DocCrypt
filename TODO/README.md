@@ -9,18 +9,14 @@ aplikacije: šta je urađeno, kako je urađeno i šta je još ostalo.
 | --- | --- | --- |
 | 1. Kriptografija | ✅ Urađeno — vlastita implementacija, **tri verzije** | `src/doccrypt/crypto/` |
 | 2. Fajlovi i serijalizacija | ✅ Urađeno | `src/doccrypt/files/` |
-| 3. Benchmark i izvještaji | ⏳ **Sljedeći korak** (postoji samo skripta za poređenje brzine) | `src/doccrypt/benchmark/`, `src/doccrypt/reports/` |
-| 4. Testovi i sigurnosne provjere | ✅ 398 testova prolaze (ostaje dio za benchmark) | `tests/` |
+| 3. Benchmark i izvještaji | ✅ Urađeno — `doccrypt-benchmark` (faze, veličine, CSV, izvještaj, grafikoni) | `src/doccrypt/benchmark/`, `src/doccrypt/reports/` |
+| 4. Testovi i sigurnosne provjere | ✅ 435 testova prolaze | `tests/` |
 | 5. Aplikacija | ⏳ **Sljedeći korak: desktop aplikacija** (postoji demo u terminalu) | `src/doccrypt/demo.py` |
 | 6. Prezentacija za vježbu | ✅ Urađeno | `TODO/PREZENTACIJA.md` (+ lokalni `.pptx`) |
 
 **Sljedeće što radimo:**
 
-1. **Benchmark modul** — mjerenje svake faze (potpis, AES enkripcija, RSA
-   omotavanje, RSA odmotavanje, AES dekripcija, provjera potpisa) za više
-   veličina dokumenata i za sve tri verzije implementacije, sa grafikonima i
-   izvještajem.
-2. **Desktop aplikacija** — grafički interfejs u kom se pokazuje stvarno slanje i
+1. **Desktop aplikacija** — grafički interfejs u kom se pokazuje stvarno slanje i
    prijem dokumenta (ključevi, odabir fajla, šifrovanje, prijem, provjera
    potpisa, jasan prikaz greške kod izmijenjenog paketa).
 
@@ -45,17 +41,17 @@ implementirati samostalno; danas služi samo kao **referenca** u testovima
 | | **1. Osnovna** (`python`) | **2. Bitsliced** (`bitsliced`) | **3. C** (`c`) |
 | --- | --- | --- | --- |
 | Jezik | čisti Python | čisti Python | vlastiti C kod + Python |
-| AES | T-tabele, blok po blok | bitsliced: svi blokovi odjednom | T-tabele u C petlji |
+| AES | T-tabele, blok po blok | bitsliced: svi blokovi odjednom | T-tabele u C petlji, dijelovi od 1 MiB u više niti |
 | GHASH | tabele po ključu, Python | tabele po ključu, Python, po dijelovima | tabele po ključu, C |
 | RSA stepenovanje | Pythonov `pow` | Pythonov `pow` | vlastiti Montgomery (C) |
 | Paralelizam | ne (1 proces) | AES-GCM po dijelovima, potpis uporedo, prosti brojevi na svim jezgrima | AES-GCM po dijelovima u C nitima, potpis uporedo, CRT polovine u 2 niti, prosti brojevi na svim jezgrima |
 | Potreban kompajler | ne | ne | da (inače se ne koristi) |
 | Podrazumijevana kada | nikad (samo za poređenje) | nema C ekstenzije | C ekstenzija je izgrađena |
-| Hibridna enkr. + dekr. 1 MiB | ~2660 ms | ~100 ms | **~20 ms** |
-| Ubrzanje vs. osnovna | 1× | ~25× | **~130×** |
+| Hibridna enkr. + dekr. 1 MiB | ~2,6 s | ~120 ms | **~19 ms** |
+| Ubrzanje vs. osnovna | 1× | ~22× | **~137×** |
 
-Referenca (verzija 0, OpenSSL): ~6,3 ms za isti posao — naša C verzija je ~3×
-sporija, a kod RSA samo ~2×.
+Referenca (verzija 0, OpenSSL): ~5,5 ms za isti posao — naša C verzija je ~3,5×
+sporija, a kod RSA ~2,5×.
 
 **Kako se bira verzija:**
 
@@ -82,7 +78,7 @@ U kodu: `from doccrypt.crypto.primitives import backend` → `backend.current()`
 > - **RSA** (`primitives/rsa.py`): Pythonov ugrađeni `pow`; prosti brojevi se
 >   traže u jednom procesu.
 > - **Brzina (1 MiB):** AES-GCM ~1300 ms; RSA privatna operacija ~32 ms;
->   RSA-3072 ključ ~2,4–3,8 s. 93% vremena troši AES-CTR.
+>   RSA-3072 ključ ~1,2–3,8 s (jako varira). 93% vremena troši AES-CTR.
 > - **Kada je korisna:** za razumijevanje algoritma i kao polazna tačka za
 >   poređenje ubrzanja.
 
@@ -107,7 +103,7 @@ U kodu: `from doccrypt.crypto.primitives import backend` → `backend.current()`
 > - `DOCCRYPT_WORKERS=1` isključuje paralelni rad; bez mogućnosti pokretanja
 >   procesa sve automatski radi u jednom procesu.
 > - **Brzina (1 MiB, 10 jezgara):** AES-GCM ~33 ms; hibridna enkripcija
->   ~37–45 ms, dekripcija ~66 ms; RSA-3072 ključ ~0,7 s. RSA operacije su iste
+>   ~37 ms, dekripcija ~81 ms; RSA-3072 ključ ~0,7 s. RSA operacije su iste
 >   kao u verziji 1 (Pythonov `pow`).
 > - **Probano i odbačeno** (izmjereno bez dobitka): paralelni CRT preko procesa
 >   (štedljiva jezgra su prespora) i potpis u pozadinskoj niti (`pow` drži GIL).
@@ -123,33 +119,62 @@ U kodu: `from doccrypt.crypto.primitives import backend` → `backend.current()`
 > - **AES-GCM u C-u:** iste T-tabele (S-box se računa pri učitavanju modula) i
 >   iste GHASH tabele po ključu, u C petlji. Dokument se dijeli na dijelove od
 >   1 MiB koje obrađuje više niti u C-u (POSIX / Win32), a potpis se za to vrijeme
->   računa u drugoj niti. Na 1 GiB: 6,4 s → 1,18 s na M4.
+>   računa u drugoj niti. AES-GCM za 1 GiB: 6,4 s → 1,14 s.
 > - **Montgomery modularno stepenovanje** (zamjenjuje `pow` za RSA i
 >   Miller-Rabin): množenje po modulu bez dijeljenja (CIOS), 64-bitne riječi
->   (32-bitne na MSVC-u), 5-bitni prozor. 1536-bitno stepenovanje 2,6 ms umjesto
+>   (na MSVC-u preko `_umul128` / `_addcarry_u64`), 5-bitni prozor. 1536-bitno stepenovanje 2,6 ms umjesto
 >   14,7 ms.
 > - **GIL:** C funkcije oslobađaju GIL, pa se dvije CRT polovine RSA računaju u
 >   dvije niti istovremeno.
-> - **Brzina (1 MiB):** AES-GCM ~6,5 ms; hibridna enkripcija/dekripcija ~8 / 12 ms;
->   RSA potpis ~5,1 ms, odmotavanje ~4,5 ms; RSA-3072 ključ ~0,14 s.
-> - **Razlika prema OpenSSL-u:** ~3× ukupno (RSA ~2×). Kod AES-a OpenSSL koristi
+> - **Brzina (1 MiB):** AES-GCM ~7 ms; hibridna enkripcija/dekripcija ~7 / 12 ms;
+>   RSA potpis ~6 ms, odmotavanje ~4,6 ms; RSA-3072 ključ ~0,15 s.
+> - **Razlika prema OpenSSL-u:** ~3,5× ukupno (RSA ~2,5×). Kod AES-a OpenSSL koristi
 >   posebne instrukcije procesora (AES-NI / ARMv8 Crypto), a mi algoritam
 >   namjerno računamo sami.
 
-### Brzine po operacijama — sve 4 verzije
+### Brzine (`doccrypt-benchmark`)
 
-1 MiB, RSA-3072, MacBook sa 10 jezgara (4 brza + 6 štedljivih), Python 3.15,
-medijana mjerenja (`python tests/speed_comparison.py`):
+RSA-3072, medijana od 3 mjerenja po fazi
+(`doccrypt-benchmark --sizes 1KiB,1MiB,10MiB,100MiB,1GiB --keygen --repeat 3`).
+Mjerni uslovi, grafikoni i sve tabele su u `README.md` (odjeljak Brzine), a
+sirovi podaci u `docs/benchmark/`.
+
+Operacije za 1 MiB:
 
 | Operacija | 1. Osnovna | 2. Bitsliced | 3. C | 0. Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| Generisanje RSA ključa | ~2,4 s | ~0,7 s | ~0,14 s | ~0,05–0,3 s |
-| AES-256-GCM enkripcija | 1318 ms | 33–49 ms | 6,5 ms | 0,29 ms |
-| RSA-OAEP odmotavanje | 32 ms | 32 ms | 4,5 ms | 2,0 ms |
-| RSA-PSS potpis | 33 ms | 33 ms | 5,1 ms | 2,7 ms |
+| Generisanje RSA ključa | 1,18 s | 0,66 s | 0,15 s | 0,08 s |
+| RSA-PSS potpis | 32,6 ms | 36,4 ms | 6,0 ms | 2,6 ms |
+| AES-256-GCM enkripcija | 1,27 s | 33,5 ms | 7,6 ms | 0,24 ms |
+| RSA-OAEP omotavanje | 0,53 ms | 0,52 ms | 0,37 ms | 0,04 ms |
+| RSA-OAEP odmotavanje | 31,4 ms | 31,3 ms | 4,6 ms | 1,8 ms |
+| AES-256-GCM dekripcija | 1,27 s | 33,8 ms | 6,4 ms | 0,23 ms |
 | RSA-PSS provjera | 1,2 ms | 1,2 ms | 1,0 ms | 0,7 ms |
-| Hibridna enkripcija | 1343 ms | 37–45 ms | 8,1 ms | 2,8 ms |
-| Hibridna dekripcija | 1316 ms | 66 ms | 12,0 ms | 3,5 ms |
+| Hibridna enkripcija | 1,30 s | 37,4 ms | 7,0 ms | 2,7 ms |
+| Hibridna dekripcija | 1,30 s | 81,0 ms | 12,0 ms | 2,7 ms |
+
+Hibridna enkripcija / dekripcija po veličini dokumenta:
+
+| Veličina | 1. Osnovna | 2. Bitsliced | 3. C | 0. Biblioteka (OpenSSL) |
+| --- | --- | --- | --- | --- |
+| 1 KiB | 35 / 35 ms | 35 / 35 ms | 5,0 / 5,0 ms | 1,9 / 1,9 ms |
+| 1 MiB | 1,30 / 1,30 s | 37 / 81 ms | 7,0 / 12,0 ms | 2,7 / 2,7 ms |
+| 10 MiB | 13,0 / 13,0 s | 415 / 425 ms | 16 / 22 ms | 11 / 11 ms |
+| 100 MiB | 126 / 127 s | 3,8 / 3,7 s | 88 / 150 ms | 91 / 90 ms |
+| 1 GiB | nije mjereno | 47,8 / 44,0 s | 1,20 / 1,49 s | 0,90 / 0,90 s |
+
+AES-256-GCM za 1 GiB: bitsliced 44 s, C 1,14 s (višenitni; jednonitni je bio
+6,4 s), OpenSSL 0,23 s.
+
+### Poređenje sa literaturom
+
+Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
+
+- **Ahialey et al. 2025** (RSA-3072 + AES-256-GCM, 251–1004 MB): oni 0,71–3,42 s
+  enkripcija, mi 0,20–1,20 s — enkripcija ~2,5–3,5× brža, dekripcija ~1,8–2,1×.
+- **Murad i Rahouma 2021**: ~8 s za 500 MB (dvostruki AES); mi 0,60 s za 503,61 MB.
+- **Sinha 2026** (RSA-2048, kratke poruke): RSA 5–50 ms, potpis ~10 ms; naš cijeli
+  hibrid za 1 KiB ~1,7 ms.
 
 ---
 
@@ -180,7 +205,7 @@ medijana mjerenja (`python tests/speed_comparison.py`):
   uporedo sa enkripcijom, paralelno traženje prostih brojeva (verzija 2).
 - [x] Dodati vlastiti C kod za AES-GCM i Montgomery stepenovanje, uz izbor
   verzije (`backend.py`, `DOCCRYPT_BACKEND`) i poređenje svih verzija u demu i
-  u `tests/speed_comparison.py` (verzija 3).
+  u `tests/speed_comparison.py` (verzija 3); danas mjeri `doccrypt-benchmark`.
 
 > [!NOTE]
 > **Rezime — kako je urađena kriptografija** (`src/doccrypt/crypto/`)
@@ -274,30 +299,104 @@ medijana mjerenja (`python tests/speed_comparison.py`):
 >   `test_integration.py` (slanje/prijem preko fajlova; izmijenjen paket nikad
 >   ne proizvodi izlazni dokument).
 
-## 3. Benchmarking i izvještaji — sljedeći korak
+## 3. Benchmarking i izvještaji
 
-Postoji samo `tests/speed_comparison.py`, koji mjeri pojedinačne operacije za sve
-verzije i biblioteku i upisuje izvještaj u `demo-out/results-speed/`. Pravi
-benchmark modul još nije urađen.
-
-- [ ] Implementirati `measure_phase` u `src/doccrypt/benchmark/runner.py`:
-  mjeriti monotono proteklo vrijeme, validirati broj iteracija i sačuvati
-  pojedinačne uzorke.
-- [ ] Implementirati `benchmark_document` i bilježiti zasebno faze potpisivanja,
+- [x] Implementirati `measure_phase` u `src/doccrypt/benchmark/runner.py`:
+  mjeriti monotono proteklo vrijeme (`time.perf_counter`), validirati broj
+  iteracija i sačuvati pojedinačne uzorke.
+- [x] Implementirati `benchmark_document` i bilježiti zasebno faze potpisivanja,
   AES enkripcije, RSA omotavanja, RSA odmotavanja, AES dekripcije i provjere
-  potpisa.
-- [ ] Mjeriti za **više veličina dokumenata** (npr. 1 KiB – 64 MiB) i za **sve
-  tri verzije** implementacije (`backend.use(...)`), uz biblioteku kao
-  referencu.
-- [ ] Definisati agregate (npr. medijana i percentili) i ponašanje za prazne ili
-  nepotpune uzorke; ne uključivati tajne ključeve ni sadržaj dokumenta u
-  rezultate.
-- [ ] Implementirati `plot_benchmark_results` u
-  `src/doccrypt/reports/plots.py`, uključujući oznake, jedinice, veličine ulaza
-  i čuvanje grafikona na zadatu putanju.
-- [ ] Implementirati `write_benchmark_summary` u
-  `src/doccrypt/reports/summary.py` i dokumentovati izlazni format (tekst ili
-  CSV).
+  potpisa, plus cijelu hibridnu enkripciju i dekripciju.
+- [x] Mjeriti za **više veličina dokumenata** (1 KiB – 1 GiB) i za **sve tri
+  verzije** (`backend.use(...)`), uz biblioteku kao referencu
+  (`benchmark/reference.py`, samo ako je `cryptography` instalirana).
+- [x] Agregati: medijana, p10, p90, prosjek, min, max (`reports.phase_stats`);
+  prazni uzorci daju `ValueError`; ključevi i sadržaj dokumenta se ne zapisuju.
+- [x] Implementirati `plot_benchmark_results` (panel po fazi) i
+  `plot_hybrid_totals` (hibrid po veličini) u `src/doccrypt/reports/plots.py`:
+  log skale, jedinice, veličine ulaza, traka p10–p90, PNG + vektorski PDF.
+- [x] Implementirati `write_benchmark_summary` u
+  `src/doccrypt/reports/summary.py`: `.csv` sa svim mjerenjima ili tekstualni
+  izvještaj (medijana i p10–p90 po veličini, fazi i verziji).
+- [x] Komanda `doccrypt-benchmark` (`python -m doccrypt.benchmark`): rezultati u
+  `demo-out/benchmark/<datum-vrijeme>/`.
+- [x] Starije skripte `tests/speed_comparison.py` i `tests/size_comparison.py`
+  ostaju i rade; u README-u su označene kao starije.
+
+> [!NOTE]
+> **Rezime — kako je urađen benchmark** (`src/doccrypt/benchmark/`, `src/doccrypt/reports/`)
+>
+> **Mjerenje** (`benchmark/`):
+>
+> - **`models.py`**: `PhaseTiming` (ime faze + svi uzorci u sekundama) i
+>   `BenchmarkResult` (veličina dokumenta, broj ponavljanja, faze, verzija i
+>   veličina ključa). Stalna imena faza: `sign`, `aes_encrypt`, `rsa_wrap`,
+>   `rsa_unwrap`, `aes_decrypt`, `verify`, `hybrid_encrypt`, `hybrid_decrypt`, a
+>   uz `--keygen` i `rsa_keygen` (zapis sa veličinom 0, jer ne zavisi od
+>   dokumenta). Tu su i nazivi faza i verzija za izvještaje i grafikone.
+> - **`runner.py`**:
+>   - `measure_phase` izvrši operaciju `iterations` puta i mjeri svako
+>     izvršenje sa `time.perf_counter`; vraća zadnji rezultat i sve uzorke.
+>     Broj ponavljanja mora biti pozitivan cijeli broj (inače `ValueError`), a
+>     greške operacije se prosljeđuju.
+>   - `benchmark_document` mjeri faze redom protokola, svaku posebno, preko
+>     naših funkcija (`sign_document`, `gcm_encrypt`, `oaep_encrypt`,
+>     `oaep_decrypt`, `gcm_decrypt`, `verify_signature`), pa provjeri da je
+>     round-trip vratio isti dokument i ključ. Zatim mjeri javni API
+>     (`encrypt_document_hybrid` / `decrypt_document_hybrid`); hibridna
+>     enkripcija je kraća od zbira faza jer se potpis računa uporedo sa
+>     AES-GCM-om. Koristi trenutnu verziju (`backend.use(...)`).
+>   - `run_benchmark` generiše dva para ključeva jednom, za svaku veličinu
+>     napravi jedan nasumičan dokument (`os.urandom`) i mjeri ga svakom
+>     verzijom i bibliotekom, pa su rezultati direktno uporedivi. Osnovna
+>     verzija se iznad 1 MiB mjeri jednom (`iterations_for`), a iznad
+>     `max_python_size` (100 MiB) se preskače. `progress` se poziva za svaki
+>     gotov rezultat (ispis u komandi).
+> - **`reference.py`**: iste faze sa bibliotekom `cryptography` (OpenSSL) na
+>   istim ključevima (učitani iz našeg PEM-a). Biblioteka se uvozi tek pri
+>   pozivu (`available()`), pa nije zavisnost aplikacije. Njen hibrid je
+>   AES-GCM + OAEP + PSS jedno za drugim.
+> - **`cli.py`** (`doccrypt-benchmark`, `python -m doccrypt.benchmark`): opcije
+>   `--sizes`, `--backends`, `--key-size`, `--repeat`, `--keygen`,
+>   `--no-reference`, `--max-python-size`, `--workdir`, `--no-plot`. U
+>   zaglavlje izvještaja upisuje datum, sistem, broj jezgara, verziju Pythona i
+>   postavke, ispisuje napredak i pravi novi folder
+>   `demo-out/benchmark/<datum-vrijeme>/` (nikad ne prepisuje stari).
+>
+> **Izvještaji** (`reports/`):
+>
+> - **`summary.py`**: `phase_stats` (broj, medijana, p10 i p90 linearnom
+>   interpolacijom, prosjek, min, max); `write_benchmark_summary` piše `.csv`
+>   sa svakim mjerenjem (verzija, ključ, veličina, faza, redni broj, sekunde)
+>   ili tekstualni izvještaj: za svaku veličinu tabela medijana i tabela
+>   p10–p90 po fazi i verziji, vremena u µs/ms/s sa decimalnim zarezom.
+> - **`plots.py`** (matplotlib, bez ekrana): `plot_hybrid_totals` (hibridna
+>   enkripcija i dekripcija po veličini, natpisi uz linije koji se ne
+>   preklapaju) i `plot_benchmark_results` (panel za svaku od 8 faza). Log
+>   skale na obje ose, linija = medijana, traka = p10–p90. Boje su slotovi 1–4
+>   referentne palete provjereni validatorom (razdvojivost za daltonizam), a
+>   svaka verzija ima i svoj marker, pa se grafikon čita i u crno-bijeloj
+>   štampi. Uz PNG se pravi i vektorski PDF za pisani izvještaj.
+> - **`literature.py`**: vremena iz sva tri rada, sa izvorom u kodu, i po jedan
+>   grafikon poređenja sa našom najboljom verzijom:
+>   - `plot_literature_comparison` — Ahialey et al. 2025 (Tabela 1, RSA-AES):
+>     grupisani stupci za iste četiri veličine, sa vrijednostima i ubrzanjem;
+>   - `plot_murad_comparison` — Murad i Rahouma 2021: ~8 s za 500 MB (dvostruki
+>     AES, jedini broj u tekstu) prema našim 503,61 MB;
+>   - `plot_sinha_comparison` — Sinha 2026: AES, RSA (raspon 5–50 ms) i potpis
+>     po operaciji prema našoj medijani za 1 KiB sa RSA-2048 (log skala).
+>   Komanda ih pravi sama (`literature-ahialey.png`, `-murad.png`, `-sinha.png`)
+>   kad se mjeri postavka iz rada. Ljubičasta boja radova je izabrana jer je
+>   magenta pala provjeru razdvojivosti za daltonizam.
+>
+> **Rezultati:** izmjereno sa `--sizes 1KiB,1MiB,10MiB,100MiB,1GiB --keygen
+> --repeat 3` i za veličine iz radova; grafikoni, izvještaji i sva mjerenja su u
+> `docs/benchmark/`, a analiza u `README.md` (odjeljak Brzine).
+>
+> **Testovi** (`test_benchmark.py`, 37): faze i broj uzoraka za svaku verziju i
+> referencu, pogrešni argumenti, preskakanje osnovne verzije, statistika,
+> formatiranje, CSV i izvještaj (i da ne sadrže sadržaj dokumenta), grafikoni
+> (PNG + PDF), grafikoni poređenja sa sva tri rada, komanda sa i bez grafikona.
 
 ## 4. Testovi i sigurnosne provjere
 
@@ -321,14 +420,14 @@ benchmark modul još nije urađen.
 - [x] Provjeriti da sve tri verzije daju iste rezultate i da je C stepenovanje
   jednako Pythonovom `pow` (`test_backends.py`); bez C ekstenzije se ti testovi
   preskaču.
-- [ ] Testirati da benchmark bilježi sva očekivana imena faza i da izvještaji
-  rade s više veličina ulaznih dokumenata.
+- [x] Testirati da benchmark bilježi sva očekivana imena faza i da izvještaji
+  rade s više veličina ulaznih dokumenata (`test_benchmark.py`).
 - [ ] Dodati statičke provjere (npr. `ruff`, `mypy`) i pokretanje testova na
   više Python verzija. *(Razvojne zavisnosti su već u `pyproject.toml`:
   `pip install -e ".[dev]"` → `pytest`, `cryptography`.)*
 
 > [!NOTE]
-> **Rezime — testovi** (398, svi prolaze; `pytest -q`)
+> **Rezime — testovi** (435, svi prolaze; `pytest -q`)
 >
 > | Fajl | Šta provjerava |
 > | --- | --- |
@@ -337,7 +436,8 @@ benchmark modul još nije urađen.
 > | `test_hybrid.py` | round-trip, izmjena svakog polja, pogrešan primalac/pošiljalac, verzije, dužine |
 > | `test_primitives.py` | test vektori AES/GCM, Miller-Rabin, OAEP, PSS, DER, PEM, bitslicing, paralelni GCM |
 > | `test_reference_compat.py` | poređenje sa OpenSSL-om (bajt-identično i u oba smjera) |
-> | `test_backends.py` | sve tri verzije daju isti rezultat; C `modexp` = `pow` |
+> | `test_backends.py` | sve tri verzije daju isti rezultat; C `modexp` = `pow`; višenitni C GCM = OpenSSL (1, 2, 3, 8 niti) |
+> | `test_benchmark.py` | faze i ponavljanja, sve verzije i referenca, statistika, CSV/izvještaj, grafikoni, komanda |
 > | `test_serialization.py`, `test_files.py`, `test_integration.py` | format paketa, fajlovi, tok preko fajlova |
 > | `test_demo.py` | demo prolazi, izvještaj, poređenje verzija, svaka verzija posebno |
 
@@ -358,40 +458,45 @@ benchmark modul još nije urađen.
 - [ ] Izbor verzije implementacije u aplikaciji i prikaz vremena po fazama.
 - [ ] Prikazati benchmark rezultate (iz kategorije 3) u aplikaciji ili
   izvještaju: vremena po fazama za više veličina dokumenata, grafikon i sažetak.
+  *(Djelimično: grafikoni i tabele su u `README.md` i `docs/benchmark/`; ostaje
+  prikaz u aplikaciji i u pisanom izvještaju.)*
 - [ ] Analizirati rezultate: mjerni uslovi, broj ponavljanja, agregacija
   uzoraka, uočene razlike i ograničenja; ne predstavljati benchmark kao dokaz
-  sigurnosti.
+  sigurnosti. *(Djelimično: mjerni uslovi, kratka analiza i poređenje sa
+  literaturom su u `README.md`; ostaje detaljna analiza u pisanom izvještaju.)*
 - [ ] Definisati kako se javni ključ pošiljaoca potvrđuje primaocu (npr.
   pouzdan registar ili out-of-band provjera otiska ključa).
 - [ ] Dodati primjere/fixture fajlove koji ne sadrže stvarne privatne ključeve,
   lozinke ni osjetljive dokumente.
 - [ ] Definisati politiku za logove i izvještaje: ne bilježiti sadržaj
   dokumenata, privatne ključeve, lozinke ili nepotrebne identifikatore. *(Demo
-  već poštuje ovo: ispisuje samo SHA-256 otisak dokumenta.)*
+  i benchmark već poštuju ovo: demo ispisuje samo SHA-256 otisak dokumenta, a
+  benchmark samo vremena, veličine i nazive verzija.)*
 - [x] Dokumentovati instalaciju (macOS/Linux/Windows, opcionalni C kompajler),
   komande, format paketa, verzije implementacije, očekivane greške i
   ograničenja u `README.md`.
-- [ ] Ažurirati `README.md` i dokumentaciju kada se dovrše benchmark i desktop
-  aplikacija.
+- [x] Ažurirati `README.md` i dokumentaciju za benchmark.
+- [ ] Ažurirati `README.md` i dokumentaciju kada se dovrši desktop aplikacija.
 
 ## 6. Prezentacija za vježbu
 
-- [x] `TODO/PREZENTACIJA.md` — materijal po slajdovima 12–23: protokol, naši
+- [x] `TODO/PREZENTACIJA.md` — materijal po slajdovima 12–25: protokol, naši
   algoritmi sa isječcima koda, tri verzije i ubrzanja, fajlovi, demo, testovi,
-  brzine i zaključak.
+  brzine (1 MiB i po veličini, macOS i Windows), poređenje sa literaturom i
+  zaključak.
 - [x] Slajdovi (`TODO/DocCrypt_prezentacija.pptx`) — **samo lokalno**, u
   `.gitignore`.
 
 ## Kriteriji spremnosti
 
 - [ ] Svi javni interfejsi imaju implementaciju i dokumentovano ponašanje
-  grešaka. *(Kriptografija i fajlovi: da; benchmark i izvještaji: ne.)*
+  grešaka. *(Kriptografija, fajlovi, benchmark i izvještaji: da.)*
 - [x] Unit i integracijski testovi prolaze, uključujući izmijenjene/nevažeće
   pakete.
 - [x] Uspješan round-trip vrati bajt-po-bajt isti dokument, a neuspješna
   autentikacija nikad ne izloži plaintext.
-- [ ] Benchmark prikazuje uzorke po fazi, a grafikon/sažetak se mogu ponovljivo
-  generisati.
+- [x] Benchmark prikazuje uzorke po fazi, a grafikon/sažetak se mogu ponovljivo
+  generisati (`doccrypt-benchmark`).
 - [ ] Aplikacija (desktop) se može pokrenuti po uputama i demonstrirati cijeli
   tok bez ručnog pozivanja internih funkcija.
 - [ ] Predaja prikazuje implementaciju i rezultate te ih analizira prema
@@ -405,9 +510,11 @@ benchmark modul još nije urađen.
 ```bash
 source .venv/bin/activate
 pip install -e ".[dev]"                              # gradi i C verziju ako postoji kompajler
-pytest -q                                            # 398 testova
+pytest -q                                            # 435 testova
 doccrypt-demo                                        # tok, 9 napada, poređenje verzija
 DOCCRYPT_BACKEND=python doccrypt-demo --no-compare   # samo osnovna verzija
-python tests/speed_comparison.py                     # brzine po operacijama
+doccrypt-benchmark                                   # faze i veličine -> CSV, izvještaj, grafikoni
+python tests/speed_comparison.py                     # starije: brzine po operacijama
+python tests/size_comparison.py                      # starije: brzine po veličini dokumenta
 python -c "from doccrypt.crypto.primitives import backend; print(backend.available(), backend.current())"
 ```

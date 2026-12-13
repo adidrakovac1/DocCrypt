@@ -11,10 +11,11 @@ poruke na engleskom. Odgovaraj kratko, na bosanskom.
 ```bash
 source .venv/bin/activate
 pip install -e ".[dev]"            # ponovo nakon izmjene _cfast.c
-pytest -q                          # 398 testova, ~15 s
+pytest -q                          # 435 testova, ~20 s
 pytest -q tests/test_hybrid.py     # samo jedan modul
 doccrypt-demo [--backend python|bitsliced|c] [--no-compare] [--size 5MiB]
-python tests/speed_comparison.py   # brzine po operacijama
+doccrypt-benchmark [--sizes 1KiB,1MiB] [--backends c] [--keygen]   # -> demo-out/benchmark/
+python tests/speed_comparison.py   # starije: brzine po operacijama
 ```
 
 Osvježavanje `src/doccrypt.egg-info/` (PKG-INFO, SOURCES.txt, requires.txt; generisano, nije u gitu):
@@ -41,7 +42,8 @@ Osvježavanje `src/doccrypt.egg-info/` (PKG-INFO, SOURCES.txt, requires.txt; gen
 | `files/manager.py` | čitanje i atomaran upis fajlova i paketa (0600, limit 256 MiB) |
 | `files/serialization.py` | strogi JSON format paketa (`doccrypt-package`) |
 | `demo.py` | `doccrypt-demo`: tok Alice/Bob/Eve, 9 napada, poređenje, izvještaj |
-| `benchmark/`, `reports/` | **samo interfejsi, tijela su `pass`** (sljedeći korak) |
+| `benchmark/` | `runner.py` (faze, `run_benchmark`), `reference.py` (OpenSSL), `cli.py` (`doccrypt-benchmark`) |
+| `reports/` | `summary.py` (CSV, izvještaj, statistika), `plots.py` (grafikoni PNG + PDF) |
 
 Testovi u `tests/` prate module (`test_<modul>.py`); fixture-i su u `conftest.py`.
 `test_reference_compat.py` poredi sa OpenSSL-om, `test_backends.py` poredi sve tri verzije.

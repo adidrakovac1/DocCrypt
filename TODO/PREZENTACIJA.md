@@ -1,7 +1,7 @@
 # DocCrypt — materijal za prezentaciju na vježbi
 
 Ovaj dokument prati drugi dio prezentacije `TODO/DocCrypt_prezentacija.pptx`
-(**slajdovi 12–23**). Prezentacija nije u gitu (`*.pptx` je u `.gitignore`).
+(**slajdovi 12–25**). Prezentacija nije u gitu (`*.pptx` je u `.gitignore`).
 
 Ukratko: sistem za sigurno slanje dokumenata sa **hibridnom enkripcijom**
 (AES-256-GCM + RSA-OAEP) i **digitalnim potpisom** (RSA-PSS). Sve algoritme smo
@@ -23,7 +23,9 @@ operativnog sistema, koji se ne može napraviti čistim kodom).
 | 19 | Verzija 3: vlastiti C kod | [Slajd 19](#slajd-19--verzija-3-vlastiti-c-kod) |
 | 20 | Fajlovi, demo i testovi | [Slajd 20](#slajd-20--fajlovi-demo-i-testovi) |
 | 21–22 | Poređenje brzina (graf i tabela) | [Slajdovi 21–22](#slajdovi-2122--poređenje-brzina) |
-| 23 | Zaključak | [Slajd 23](#slajd-23--zaključak-i-sljedeći-koraci) |
+| 23 | Brzina po veličini dokumenta — macOS i Windows | [Slajd 23](#slajd-23--brzina-po-veličini-dokumenta--macos-i-windows) |
+| 24 | Poređenje sa literaturom | [Slajd 24](#slajd-24--poređenje-sa-literaturom) |
+| 25 | Zaključak | [Slajd 25](#slajd-25--zaključak-i-sljedeći-koraci) |
 
 ---
 
@@ -34,7 +36,8 @@ Uvodni slajd drugog dijela:
 - sve kriptografske algoritme smo napisali sami, bez kripto biblioteka;
 - napravili smo tri verzije iste implementacije, od najjednostavnije do najbrže
   (osnovna, bitsliced, C), i uporedili ih sa bibliotekom `cryptography` (OpenSSL);
-- na kraju pokazujemo koliko smo brzine dobili.
+- na kraju pokazujemo koliko smo brzine dobili, na dva računara (macOS i
+  Windows), i poredimo rezultate sa radovima iz literature.
 
 ---
 
@@ -202,7 +205,7 @@ em = xor(db, mgf1(h, len(db))) + h + b"\xbc"           # pa s = em^d mod n
 | 0 | **Biblioteka** | Prva verzija, preko biblioteke `cryptography` (OpenSSL). Zamijenjena jer je zadatak bio sve napisati sami; sada je referenca u testovima i mjerenjima. |
 | 1 | **Osnovna** (`python`) | Naš kod u čistom Pythonu: T-tabele, blok po blok, jedan proces. Tačna, ali spora (~1,3 s po MiB). |
 | 2 | **Bitsliced** | Čisti Python: bitsliced AES + paralelno računanje na svim jezgrima. |
-| 3 | **C** | Vlastiti C kod za AES-GCM i modularno stepenovanje. |
+| 3 | **C** | Vlastiti C kod za AES-GCM (u više niti) i modularno stepenovanje. |
 
 **Usko grlo osnovne verzije (1 MiB):** 93% vremena troši AES-CTR (~1,4 s), a
 zapis/učitavanje fajla samo ~0,2% — zato smo ubrzavali AES, a ne format paketa
@@ -303,7 +306,9 @@ Opcionalna Python ekstenzija `_cfast.c` (gradi se sa `pip install -e .` preko
 `setup.py`; bez C kompajlera projekat koristi čisti Python). Samo C standardna
 biblioteka i Python C API.
 
-**AES-GCM u C-u:** iste T-tabele i GHASH tabele kao u Pythonu, u C petlji:
+**AES-GCM u C-u:** iste T-tabele i GHASH tabele kao u Pythonu, u C petlji. Dokument
+se dijeli na dijelove od 1 MiB; svaka nit (POSIX niti na macOS-u/Linuxu, Win32 niti
+na Windowsu) radi CTR i GHASH svog dijela u jednom prolazu:
 
 ```c
 for (Py_ssize_t i = 0; i < len; i += 16) {
@@ -313,6 +318,21 @@ for (Py_ssize_t i = 0; i < len; i += 16) {
     for (Py_ssize_t k = 0; k < n; k++) o[i + k] = in[i + k] ^ ks[k];
 }
 ```
+
+GHASH dijelova se zatim spaja istom formulom kao u bitsliced verziji, pa tag ne
+zavisi od broja niti:
+
+```c
+/* Continuing GHASH from state y over m blocks gives y * H^m xor G. */
+for (Py_ssize_t c = 0; c < nchunks; c++) {
+    y = gf_mult(y, hm);          /* hm = H^m za dio c */
+    y.hi ^= partials[c].hi;
+    y.lo ^= partials[c].lo;
+}
+```
+
+Za to vrijeme se potpis računa u drugoj niti (C oslobađa GIL), pa hibridna
+enkripcija traje skoro koliko i sam AES-GCM.
 
 **Montgomery modularno stepenovanje** (zamjenjuje Pythonov `pow` za RSA i
 Miller-Rabin):
@@ -324,7 +344,8 @@ Miller-Rabin):
   donja riječ postane 0 (`minv = −m⁻¹ mod 2⁶⁴`, Newtonova iteracija);
 - **5-bitni prozor**: 32 unaprijed izračunata stepena baze, pa na 5 bita
   eksponenta ide 5 kvadriranja i najviše jedno množenje;
-- 64-bitne riječi (`unsigned __int128` na GCC/Clang), 32-bitne na MSVC-u.
+- 64-bitne riječi (`unsigned __int128` na GCC/Clang; na MSVC-u `_umul128` /
+  `_addcarry_u64`, jer nema 128-bitnog tipa).
 
 ```c
 for (i = 0; i < n; i++) {
@@ -351,10 +372,9 @@ m1 = pending.result()
 ```
 
 **Rezultati sa slajda:** AES-GCM 1 MiB **6,5 ms**; 1536-bitno stepenovanje
-**2,6 ms** (Python `pow`: 14,7 ms); hibridna enkripcija/dekripcija 1 MiB **~8 / 12 ms**;
-RSA-3072 ključ **~0,14 s**. C verzija ne koristi radne procese nego niti u C-u:
-veći dokumenti se dijele na dijelove od 1 MiB, pa AES-GCM za 1 GiB traje
-**1,18 s** umjesto 6,4 s (M4).
+**2,6 ms** (Python `pow`: 14,7 ms); hibridna enkripcija/dekripcija 1 MiB **8/12 ms**;
+AES-GCM za 1 GiB **1,18 s** (bilo 6,4 s u jednoj niti, M4). RSA-3072 ključ ~0,14 s
+(nije na slajdu). C verzija ne koristi radne procese nego niti u C-u.
 
 ---
 
@@ -382,11 +402,12 @@ potpis; nepodržana verzija; nepoznat algoritam; Eve dešifruje Bobov paket; Eve
 predstavlja kao Alice. **Svi odbijeni, bez izlaznog fajla.** Demo poredi i sve
 verzije sa bibliotekom i pravi izvještaj u `demo-out/results/`.
 
-**Testovi (398, `pytest`):**
+**Testovi (435, `pytest`):**
 
 - zvanični test vektori (AES FIPS 197 za sve veličine ključa, AES-GCM 13–16);
 - S-box kolo na svih 256 ulaza; bitsliced = blok po blok; paralelni GCM = jedan proces;
-- sve tri verzije daju isti rezultat; C stepenovanje = Python `pow`;
+- sve tri verzije daju isti rezultat; C stepenovanje = Python `pow`; višenitni C
+  AES-GCM = OpenSSL za 1, 2, 3 i 8 niti;
 - poređenje sa bibliotekom: AES/GCM/CBC/PEM bajt-identični, a ključevi, OAEP i PSS
   rade u oba smjera;
 - ključevi, potpisi, hibridni tok, serijalizacija, fajlovi, integracija i demo.
@@ -396,7 +417,8 @@ Komande sa slajda:
 ```bash
 doccrypt-demo                     # cijeli tok, 9 napada, poređenje verzija
 python tests/speed_comparison.py  # brzine po operacijama -> demo-out/results-speed/
-pytest -q                         # 398 testova
+python tests/size_comparison.py   # 1 KiB – 1 GiB: hibrid, AES-GCM, PSS
+pytest -q                         # 435 testova
 ```
 
 ---
@@ -415,8 +437,8 @@ RSA-3072:
 
 Naš C kod je ~3× sporiji od OpenSSL-a (RSA samo ~2×).
 
-**Slajd 22 (tabela po operacijama)** — 1 MiB, RSA-3072, MacBook sa 10 jezgara
-(4 brza + 6 štedljivih), Python 3.15, medijana mjerenja:
+**Slajd 22 (tabela po operacijama)** — 1 MiB, RSA-3072, MacBook Air (Apple M4,
+10 jezgara: 4 brza + 6 štedljivih), Python 3.15, medijana mjerenja:
 
 | Operacija | 1. Osnovna | 2. Bitsliced | 3. C | 0. Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
@@ -438,15 +460,69 @@ Brojke se mogu ponoviti sa `python tests/speed_comparison.py`.
 
 ---
 
-## Slajd 23 — Zaključak i sljedeći koraci
+## Slajd 23 — Brzina po veličini dokumenta — macOS i Windows
+
+Hibridna enkripcija / dekripcija, RSA-3072 (`python tests/size_comparison.py`).
+macOS: MacBook Air, Apple M4 (10 jezgara); Windows: AMD Ryzen 7 5825U (8 jezgara /
+16 niti):
+
+| Veličina | 2. Bitsliced (macOS) | 3. C — macOS | 3. C — Windows | 0. Biblioteka (macOS) |
+| --- | --- | --- | --- | --- |
+| 1 KiB | 35 / 35 ms | 5,0 / 5,0 ms | 4,9 / 4,6 ms | 1,9 / 1,9 ms |
+| 1 MiB | 37–45 / 66 ms | 7,0 / 11,9 ms | 6,7 / 11,0 ms | 2,8 / 3,5 ms |
+| 10 MiB | 0,46 / 0,46 s | 14 / 19 ms | 14 / 22 ms | 11 / 11 ms |
+| 100 MiB | 4,3 / 3,9 s | 93 / 146 ms | 107 / 148 ms | 91 / 91 ms |
+| 1 GiB | 56 / 55 s | 1,29 / 1,54 s | 1,10 / 1,58 s | 0,90 / 0,90 s |
+
+Velike brojke na slajdu:
+
+- **6,4 → 1,18 s** — AES-GCM za 1 GiB na M4, jedna nit → više niti (~5,4×);
+- **1,29 / 1,54 s** — hibrid 1 GiB, macOS;
+- **1,10 / 1,58 s** — hibrid 1 GiB, Windows.
+
+Poruka: na 1 KiB vrijeme određuje RSA, a od ~10 MiB AES-GCM. C verzija daje skoro
+ista vremena na oba računara. Enkripcija je blizu biblioteke jer se potpis računa
+istovremeno sa šifrovanjem; dekripcija je sporija jer se potpis smije provjeriti tek
+nakon taga. Osnovna verzija za 1 GiB nije mjerena (procjena ~22 min).
+
+---
+
+## Slajd 24 — Poređenje sa literaturom
+
+Naša C verzija prema radovima sa slajda 6 (različiti uređaji, pa je poređenje
+okvirno). Graf: hibridna enkripcija u sekundama za veličine iz rada Ahialey et al.
+
+| Veličina | Ahialey et al. 2025 (enk / dek) | DocCrypt C — macOS | DocCrypt C — Windows |
+| --- | --- | --- | --- |
+| 251,29 MB | 0,7052 / 0,7084 s | 0,30 / 0,43 s | 0,28 / 0,37 s |
+| 503,61 MB | 1,7151 / 1,6326 s | 0,56 / 0,75 s | 0,51 / 0,72 s |
+| 751,04 MB | 2,3526 / 2,2315 s | 0,92 / 1,07 s | 0,75 / 1,06 s |
+| 1003,99 MB | 3,4216 / 2,8129 s | 1,19 / 1,40 s | 1,03 / 1,45 s |
+
+Velike brojke na slajdu:
+
+- **2,3–3,4×** — brža enkripcija od Ahialey et al. (isti algoritmi: RSA-3072 +
+  AES-256-GCM); dekripcija ~1,6–2,3×;
+- **0,56 s** — 503,61 MB na macOS-u; Murad i Rahouma navode ~8 s za 500 MB
+  (dvostruki AES, samo grafici);
+- **~1,7 ms** — 1 KiB sa RSA-2048, cijeli hibrid; Sinha navodi RSA 5–50 ms i potpis
+  ~10 ms.
+
+Komande: `python tests/size_comparison.py --backends c --sizes
+251290000,503610000,751040000,1003990000` i `--key-size 2048 --sizes 1KiB`.
+
+---
+
+## Slajd 25 — Zaključak i sljedeći koraci
 
 **Četiri zaključka:**
 
-1. **Tačno** — potvrđeno test vektorima i poređenjem sa OpenSSL-om; 398 testova, svih
+1. **Tačno** — potvrđeno test vektorima i poređenjem sa OpenSSL-om; 435 testova, svih
    9 napada odbijeno.
 2. **Prvo mjeriti** — AES-CTR je 93% vremena; binarni format (0,2%) je odbačen.
 3. **Bitslicing** — svi blokovi odjednom + sva jezgra: ~25× bez ijedne linije C-a.
-4. **Vlastiti C** — ~130× od osnovne verzije, ~3× od OpenSSL-a (RSA ~2×).
+4. **Vlastiti C** — ~130× od osnovne verzije, ~3× od OpenSSL-a (RSA ~2×); sa
+   višenitnim AES-GCM-om 1 GiB za ~1,3 s, brže od rezultata iz literature.
 
 **Ograničenja:**
 
@@ -474,7 +550,8 @@ source .venv/bin/activate
 doccrypt-demo                                        # cijeli tok + poređenje verzija
 DOCCRYPT_BACKEND=python doccrypt-demo --no-compare   # samo osnovna verzija
 python tests/speed_comparison.py                     # tabela brzina po operacijama
-pytest -q                                            # 398 testova
+python tests/size_comparison.py                      # brzine po veličini dokumenta
+pytest -q                                            # 435 testova
 ```
 
 Struktura kriptografskog dijela:
