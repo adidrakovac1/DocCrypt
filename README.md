@@ -233,6 +233,19 @@ Verzija se bira varijablom `DOCCRYPT_BACKEND=python|bitsliced|c`, opcijom
 
 ### Brzine
 
+#### Uređaji na kojima je mjereno
+
+| | macOS | Windows |
+| --- | --- | --- |
+| Računar | MacBook Air (Mac16,13) | _(model računara)_ |
+| Procesor | Apple M4, 10 jezgara (4 brza + 6 štedljivih) | AMD Ryzen 7 5825U, 8 jezgara / 16 niti, _(takt)_ |
+| RAM | 16 GB | _(npr. 16 GB DDR4)_ |
+| Disk | 256 GB SSD | _(veličina i tip)_ |
+| Operativni sistem | macOS 27.2.1 | Windows 11 Pro (build 26300) |
+| Python | 3.15.2 | 3.13.18 |
+| C kompajler | Apple clang 21.0.0 (`-O3`) | MSVC 14.44 (`/O2`) |
+| Napajanje | _(na punjaču / baterija)_ | _(na punjaču / baterija)_ |
+
 #### macOS
 
 1 MiB, RSA-3072, macOS 27, MacBook (Apple M4, 10 jezgara: 4 brza + 6 štedljivih, 16 GB),
@@ -358,6 +371,12 @@ Na Windowsu je C verzija na velikim dokumentima ~7–8× sporija od OpenSSL-a
 sporija nego na macOS-u (~16× naspram ~25× brža od osnovne), vjerovatno zbog
 skupljeg pokretanja radnih procesa na Windowsu, a na 1 GiB je brža (41 s naspram
 56 s).
+
+**Zaključak (macOS i Windows):** rezultati su na oba uređaja usklađeni. Redoslijed
+verzija je isti (osnovna < bitsliced < C < OpenSSL), a naša C verzija daje skoro
+ista vremena, ~12 ms za 1 MiB i ~7,2–7,4 s za 1 GiB (~145–150 MB/s). Razlike su
+u čistom Pythonu (osnovna verzija i RSA su brži na Ryzenu) i u OpenSSL-u (AES-GCM
+brži na M4, SHA-256 na Ryzenu), pa implementacija ne zavisi od platforme.
 
 #### Poređenje sa literaturom
 
