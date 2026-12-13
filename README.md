@@ -234,6 +234,34 @@ Kolona biblioteke je zbir AES-GCM + RSA-OAEP + RSA-PSS (biblioteka nema hibridnu
 funkciju). Na 1 KiB vrijeme određuje RSA, a od ~10 MiB naviše AES-GCM; C verzija
 je stabilno ~8× sporija od OpenSSL-a na velikim dokumentima (~150 MB/s).
 
+Raspodjela po veličini: od čega se sastoji hibridno vrijeme. Generisanje ključa i
+RSA-OAEP ne zavise od veličine dokumenta (OAEP uvijek radi nad 32 bajta ključa).
+
+AES-256-GCM enkripcija / dekripcija:
+
+| Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
+| --- | --- | --- | --- | --- |
+| 1 KiB | 2,7 / 2,7 ms | 2,8 / 2,8 ms | 0,04 / 0,04 ms | < 0,01 ms |
+| 1 MiB | 1271 / 1266 ms | 33 / 51 ms | 6,3 / 6,3 ms | 0,22 / 0,22 ms |
+| 10 MiB | 12,7 / 12,7 s | 352 / 375 ms | 62 / 62 ms | 2,5 / 2,5 ms |
+| 100 MiB | 127 / 127 s | 3,6 / 3,6 s | 0,62 / 0,62 s | 23 / 23 ms |
+| 1 GiB | nije mjereno | 41,6 / 41,7 s | 6,4 / 6,4 s | 0,23 / 0,23 s |
+
+RSA-PSS potpis / provjera (SHA-256 cijelog dokumenta + jedna RSA operacija):
+
+| Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
+| --- | --- | --- | --- | --- |
+| 1 KiB | 32 / 0,5 ms | 31 / 0,5 ms | 4,6 / 0,4 ms | 1,8 / 0,04 ms |
+| 1 MiB | 33 / 1,2 ms | 32 / 1,2 ms | 5,2 / 1,0 ms | 2,5 / 0,7 ms |
+| 10 MiB | 39 / 7,1 ms | 38 / 7,1 ms | 11 / 6,9 ms | 8,4 / 6,6 ms |
+| 100 MiB | 97 / 66 ms | 96 / 66 ms | 70 / 66 ms | 67 / 65 ms |
+| 1 GiB | nije mjereno | 0,70 / 0,67 s | 0,67 / 0,67 s | 0,67 / 0,67 s |
+
+Na velikim dokumentima potpis traje isto u svim verzijama jer ga određuje SHA-256
+(`hashlib`), a RSA operacija postaje zanemariva. Kod C verzije na 1 GiB ~90%
+hibridnog vremena odlazi na AES-GCM (6,4 od 7,2 s), a ~10% na SHA-256 za potpis.
+Kod OpenSSL-a je obrnuto: SHA-256 (0,67 s) traje duže od samog AES-GCM-a (0,23 s).
+
 #### Windows
 
 > ⏳ Još nije izmjereno. Popuniti nakon pokretanja na Windows uređaju:
@@ -254,6 +282,26 @@ Python _(verzija)_, `pytest -q`: _(broj prošlih testova)_:
 | **Ubrzanje vs. osnovna** | 1× | | | |
 
 Hibridna enkripcija / dekripcija po veličini dokumenta, RSA-3072:
+
+| Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
+| --- | --- | --- | --- | --- |
+| 1 KiB | | | | |
+| 1 MiB | | | | |
+| 10 MiB | | | | |
+| 100 MiB | | | | |
+| 1 GiB | | | | |
+
+AES-256-GCM enkripcija / dekripcija:
+
+| Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
+| --- | --- | --- | --- | --- |
+| 1 KiB | | | | |
+| 1 MiB | | | | |
+| 10 MiB | | | | |
+| 100 MiB | | | | |
+| 1 GiB | | | | |
+
+RSA-PSS potpis / provjera:
 
 | Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
