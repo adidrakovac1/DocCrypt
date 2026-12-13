@@ -197,8 +197,10 @@ Verzija se bira varijablom `DOCCRYPT_BACKEND=python|bitsliced|c`, opcijom
 
 ### Brzine
 
-1 MiB, RSA-3072, MacBook sa 10 jezgara (4 brza + 6 štedljivih), Python 3.15,
-medijana mjerenja (`python tests/speed_comparison.py`):
+#### macOS
+
+1 MiB, RSA-3072, macOS 27, MacBook (Apple M4, 10 jezgara: 4 brza + 6 štedljivih, 16 GB),
+Python 3.15, medijana mjerenja (`python tests/speed_comparison.py`):
 
 | Operacija | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
@@ -216,6 +218,78 @@ AES-a dolazi od posebnih instrukcija procesora (AES-NI / ARMv8 Crypto) koje
 OpenSSL koristi, a mi algoritam namjerno računamo sami. Generisanje ključa jako
 varira od pokretanja do pokretanja (zavisi od toga koliko brzo se nađe prost
 broj).
+
+Hibridna enkripcija / dekripcija po veličini dokumenta, RSA-3072
+(`python tests/speed_comparison.py --size <veličina>`; 1 GiB = `--size 1024MiB`):
+
+| Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
+| --- | --- | --- | --- | --- |
+| 1 KiB | 35 / 35 ms | 35 / 35 ms | 4,9 / 5,0 ms | 1,9 / 1,9 ms |
+| 1 MiB | 1343 / 1316 ms | 37–45 / 66 ms | 12–17 / 12 ms | 2,8 / 3,5 ms |
+| 10 MiB | 13,4 / 13,3 s | 0,46 / 0,46 s | 74 / 75 ms | 11 / 11 ms |
+| 100 MiB | 127 / 128 s | 4,3 / 3,9 s | 0,70 / 0,69 s | 91 / 91 ms |
+| 1 GiB | nije mjereno (procjena ~22 min) | 56 / 55 s | 7,2 / 7,1 s | 0,90 / 0,90 s |
+
+Kolona biblioteke je zbir AES-GCM + RSA-OAEP + RSA-PSS (biblioteka nema hibridnu
+funkciju). Na 1 KiB vrijeme određuje RSA, a od ~10 MiB naviše AES-GCM; C verzija
+je stabilno ~8× sporija od OpenSSL-a na velikim dokumentima (~150 MB/s).
+
+#### Windows
+
+> ⏳ Još nije izmjereno. Popuniti nakon pokretanja na Windows uređaju:
+> `pytest -q` pa `python tests/speed_comparison.py --size 1MiB --key-size 3072 --repeat 5`.
+
+1 MiB, RSA-3072, Windows _(verzija)_, _(procesor, broj jezgara, RAM)_,
+Python _(verzija)_, `pytest -q`: _(broj prošlih testova)_:
+
+| Operacija | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
+| --- | --- | --- | --- | --- |
+| Generisanje RSA ključa | | | | |
+| AES-256-GCM enkripcija | | | | |
+| RSA-OAEP odmotavanje | | | | |
+| RSA-PSS potpis | | | | |
+| RSA-PSS provjera | | | | |
+| Hibridna enkripcija | | | | |
+| Hibridna dekripcija | | | | |
+| **Ubrzanje vs. osnovna** | 1× | | | |
+
+Hibridna enkripcija / dekripcija po veličini dokumenta, RSA-3072:
+
+| Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
+| --- | --- | --- | --- | --- |
+| 1 KiB | | | | |
+| 1 MiB | | | | |
+| 10 MiB | | | | |
+| 100 MiB | | | | |
+| 1 GiB | | | | |
+
+#### Poređenje sa literaturom
+
+Naša najbolja verzija (3. C) u odnosu na rezultate iz radova u `literature/`.
+Uređaji se razlikuju, pa je poređenje okvirno. Za uporediv rezultat mjeri se sa
+istom veličinom ključa i dokumenta kao u radu.
+
+| Rad | Postavka u radu | Veličina | Rezultat u radu (enk / dek) | Naša C verzija, macOS (enk / dek) | Naša C verzija, Windows (enk / dek) |
+| --- | --- | --- | --- | --- | --- |
+| Ahialey et al., *Cureus J. Comput. Sci.* 2025, model RSA-AES | RSA-3072 + AES-256-GCM, Python 3.11.4, Intel i7-6600U 2,6 GHz, 8 GB, prosjek 100 mjerenja | 251,29 MB | 0,7052 / 0,7084 s | 1,65 / 1,65 s | |
+| | | 503,61 MB | 1,7151 / 1,6326 s | 3,32 / 3,31 s | |
+| | | 751,04 MB | 2,3526 / 2,2315 s | 4,95 / 4,93 s | |
+| | | 1003,99 MB | 3,4216 / 2,8129 s (~293–357 MB/s) | 6,64 / 6,59 s (~151 MB/s) | |
+| Murad i Rahouma, *Procedia Comput. Sci.* 194, 2021, model AES-RSA | AES + RSA (veličina ključa nije navedena), Python 3.9, Intel i7 2,59 GHz, 8 GB, 100 mjerenja | 100–500 MB | samo grafici; Double AES-RSA ~8 s za 500 MB | 3,32 s za 503,61 MB (RSA-3072, jednostruki AES) | |
+| Sinha, *TIJER* 13(4), 2026, poruke | RSA-2048 OAEP + AES-256-GCM + RSA-PSS, Flask web aplikacija | kratke poruke | AES ~0,1 ms, RSA 5–50 ms, potpis ~10 ms | 1 KiB, RSA-2048: 1,74 / 1,73 ms ukupno (AES + OAEP + PSS) | |
+
+macOS mjerenja: Apple M4, RSA-3072 (osim reda Sinha), medijana od 3 mjerenja
+(9 za 1 KiB).
+
+Zaključak: kod velikih fajlova naša C verzija je ~2× sporija od modela RSA-AES
+iz rada Ahialey et al. Kod kratkih poruka
+(Sinha) naš ukupni hibridni korak (~1,7 ms) je ispod njihovih RSA vremena
+(5–50 ms) i vremena potpisa (~10 ms).
+
+Za zadnji red se mjeri sa `--key-size 2048 --size 1KiB`, a za prvi sa veličinama
+iz rada (npr. `--size 251MiB`). Paket veći od 256 MiB demo ne može sačuvati u fajl
+(limit u `files/manager.py`), ali `speed_comparison.py` mjeri u memoriji i nema
+taj limit.
 
 ## Demo u terminalu
 
