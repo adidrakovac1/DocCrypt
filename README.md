@@ -18,7 +18,7 @@ bajt-identične rezultate, a razlikuju se po brzini. Biblioteka `cryptography`
 | Kriptografija (`crypto/`) | ✅ Vlastita implementacija, tri verzije, testirano |
 | Fajlovi i serijalizacija (`files/`) | ✅ Implementirano i testirano |
 | Demo u terminalu (`doccrypt-demo`) | ✅ Slanje/prijem, 9 napada, poređenje verzija, izvještaj |
-| Testovi (`tests/`) | ✅ 435 testova, svi prolaze |
+| Testovi (`tests/`) | ✅ 437 testova, svi prolaze |
 | Benchmark i izvještaji (`benchmark/`, `reports/`) | ✅ `doccrypt-benchmark`: šest faza i hibrid po veličini, sve verzije + OpenSSL, CSV, izvještaj, grafikoni |
 | Desktop aplikacija | ⏳ Sljedeći korak |
 
@@ -31,7 +31,7 @@ Materijal za prezentaciju: [`TODO/PREZENTACIJA.md`](TODO/PREZENTACIJA.md).
 git clone <url-repozitorija> doccrypt && cd doccrypt
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"            # gradi i C verziju ako postoji C kompajler
-pytest -q                          # 435 testova
+pytest -q                          # 437 testova
 doccrypt-demo                      # slanje/prijem, napadi, poređenje verzija
 doccrypt-benchmark                 # brzine po fazama i veličinama -> CSV, izvještaj, grafikoni
 ```
@@ -150,11 +150,11 @@ pytest -q
 python -c "from doccrypt.crypto.primitives import backend; print(backend.available(), backend.current())"
 ```
 
-Svi testovi treba da prođu (435; bez C kompajlera 411 prođe, a 23 testa za C
+Svi testovi treba da prođu (437; bez C kompajlera 413 prođe, a 23 testa za C
 verziju se preskaču). Druga komanda ispisuje dostupne verzije i aktivnu, npr.
 `['python', 'bitsliced', 'c'] c`. Ako se mijenja `_cfast.c`, ponovo pokreni
 `pip install -e .`. Na Windowsu se još 2 testa POSIX dozvola fajlova preskaču
-(433 prođe sa C kompajlerom, 409 bez njega).
+(435 prođe sa C kompajlerom, 411 bez njega).
 
 ## Kako radi (protokol)
 
@@ -332,7 +332,8 @@ tekstu je ~8 s za 500 MB sa dvostrukim AES-om, pa je poređenje grublje:
 ![Enkripcija ~500 MB: Murad i Rahouma 2021 i DocCrypt (3. C)](docs/benchmark/literatura/literature-murad.png)
 
 **Sinha 2026** — kratke poruke sa RSA-2048; rad daje prosjek po operaciji (za
-RSA raspon 5–50 ms), a mi medijanu za dokument od 1 KiB:
+RSA raspon 5–50 ms), a mi medijanu za dokument od 1 KiB. Zbog log skale su
+vrijednosti tačke, a ne stupci:
 
 ![Kratke poruke, RSA-2048: Sinha 2026 i DocCrypt (3. C) po operacijama](docs/benchmark/literatura/literature-sinha.png)
 
@@ -340,26 +341,44 @@ Svi brojevi zajedno:
 
 | Rad | Postavka u radu | Veličina | Rezultat u radu (enk / dek) | DocCrypt, 3. C (enk / dek) |
 | --- | --- | --- | --- | --- |
-| Ahialey et al., *Cureus J. Comput. Sci.* 2025, model RSA-AES | RSA-3072 + AES-256-GCM, Python 3.11.4, Intel i7-6600U 2,6 GHz, 8 GB, prosjek 100 mjerenja | 251,29 MB | 0,7052 / 0,7084 s | 0,20 / 0,38 s |
-| | | 503,61 MB | 1,7151 / 1,6326 s | 0,60 / 0,77 s |
-| | | 751,04 MB | 2,3526 / 2,2315 s | 0,92 / 1,10 s |
-| | | 1003,99 MB | 3,4216 / 2,8129 s (~293–357 MB/s) | 1,20 / 1,53 s (~660–840 MB/s) |
-| Murad i Rahouma, *Procedia Comput. Sci.* 194, 2021, model AES-RSA | AES + RSA (veličina ključa nije navedena), Python 3.9, Intel i7 2,59 GHz, 8 GB, 100 mjerenja | 100–500 MB | samo grafici; Double AES-RSA ~8 s za 500 MB | 0,60 s za 503,61 MB (RSA-3072, jednostruki AES) |
+| Ahialey et al., *Cureus J. Comput. Sci.* 2025, model RSA-AES | RSA-3072 + AES-256-GCM, Python 3.11.4, Intel i7-6600U 2,6 GHz, 8 GB, prosjek 100 mjerenja | 251,29 MB | 0,7052 / 0,7084 s | 0,26 / 0,37 s |
+| | | 503,61 MB | 1,7151 / 1,6326 s | 0,59 / 0,71 s |
+| | | 751,04 MB | 2,3526 / 2,2315 s | 0,88 / 1,17 s |
+| | | 1003,99 MB | 3,4216 / 2,8129 s (~293–357 MB/s) | 1,14 / 1,40 s (~720–880 MB/s) |
+| Murad i Rahouma, *Procedia Comput. Sci.* 194, 2021, model AES-RSA | AES + RSA (veličina ključa nije navedena), Python 3.9, Intel i7 2,59 GHz, 8 GB, 100 mjerenja | 100–500 MB | samo grafici; Double AES-RSA ~8 s za 500 MB | 0,59 s za 503,61 MB (RSA-3072, jednostruki AES) |
 | Sinha, *TIJER* 13(4), 2026, poruke | RSA-2048 OAEP + AES-256-GCM + RSA-PSS, Flask web aplikacija | kratke poruke | AES ~0,1 ms, RSA 5–50 ms, potpis ~10 ms | 1 KiB, RSA-2048: 1,73 / 1,74 ms ukupno (AES + OAEP + PSS) |
 
-Medijana od 5 mjerenja (9 za 1 KiB). Izvještaji i sva mjerenja su u
+Medijana od 9 mjerenja. Izvještaji i sva mjerenja su u
 [`docs/benchmark/literatura/`](docs/benchmark/literatura/).
 
-Zaključak: kod velikih fajlova naša C verzija je brža od modela RSA-AES iz rada
-Ahialey et al. na svim veličinama: ~2,5–3,5× pri enkripciji i ~1,8–2,1× pri
-dekripciji. Kod kratkih poruka (Sinha) naš cijeli hibridni korak (~1,7 ms) je
-ispod njihovih RSA vremena (5–50 ms) i vremena potpisa (~10 ms).
+**Tumačenje:**
+
+- **Ahialey et al. 2025** (najuporedivije): naša C verzija je na sve četiri
+  veličine brža, ~2,7–3,0× pri enkripciji i ~1,9–2,3× pri dekripciji. Posao je
+  uporediv: njihov model RSA-AES radi hash SHA3-256, RSA omotavanje i AES-GCM, a
+  naš SHA-256 sa RSA-PSS potpisom, RSA omotavanje i AES-GCM (jedna RSA operacija
+  više). Prednost je manja kod dekripcije jer mi potpis provjeravamo tek nakon
+  GCM taga, pa SHA-256 ne ide uporedo sa AES-om.
+- **Murad i Rahouma 2021**: ~8 s naspram 0,59 s za ~500 MB (~14×), ali oni
+  šifruju dva puta (dvostruki AES), a broj je jedini koji navode u tekstu, pa je
+  ovo samo gruba orijentacija.
+- **Sinha 2026**: za kratke poruke sa RSA-2048 smo brži u svakoj operaciji: AES
+  0,07 naspram ~0,1 ms, RSA privatna operacija 1,8 ms naspram 5–50 ms i potpis
+  2,1 naspram ~10 ms; cijeli hibridni korak traje ~1,7 ms.
+- **Propusnost** (veličina fajla / vrijeme, MB/s) sažima isto za velike
+  fajlove: DocCrypt ~850–950 MB/s pri enkripciji i ~640–720 MB/s pri
+  dekripciji, Ahialey et al. ~290–360 MB/s, Murad i Rahouma ~62 MB/s.
+- **Ograničenje:** radovi su mjereni na drugim računarima (npr. Intel
+  i7-6600U iz 2015), a mi na Apple M4, pa dio razlike dolazi od procesora, a ne
+  od implementacije. Ono što poređenje pokazuje jeste da naša implementacija,
+  napisana bez kripto biblioteka, postiže brzinu istog reda veličine ili bolju od
+  objavljenih hibridnih sistema u Pythonu.
 
 Komande (veličine iz rada su u bajtovima, jer su u MB, ne MiB):
 
 ```bash
 # Ahialey et al. i Murad i Rahouma
-doccrypt-benchmark --backends c --no-reference --repeat 5 --sizes 251290000,503610000,751040000,1003990000
+doccrypt-benchmark --backends c --no-reference --repeat 9 --sizes 251290000,503610000,751040000,1003990000
 # Sinha
 doccrypt-benchmark --backends c --no-reference --repeat 9 --key-size 2048 --sizes 1KiB
 ```
@@ -390,6 +409,9 @@ doccrypt-demo --no-report                  # bez .txt izvještaja
 5. pokreće **9 napada** — izmijenjen ciphertext, tag, nonce, omotani ključ i
    potpis; nepodržana verzija; nepoznat algoritam; Eve dešifruje Bobov paket;
    Eve se predstavlja kao Alice. Svi moraju biti odbijeni bez izlaznog fajla.
+
+Primjer cijelog ispisa (1 MiB, RSA-3072, sve tri verzije) je u
+[`docs/demo/izlaz.txt`](docs/demo/izlaz.txt).
 
 Fajlovi simulacije idu u `demo-out/`, a svako pokretanje pravi izvještaj
 `demo-out/results/rezultat-<datum-vrijeme>.txt` (veličina dokumenta, protokoli,
@@ -436,7 +458,7 @@ Svako pokretanje pravi novi folder `demo-out/benchmark/<datum-vrijeme>/`
 | `summary.txt` | sistem i postavke, pa za svaku veličinu tabela medijana i tabela p10–p90 po fazi i verziji |
 | `hybrid.png` / `.pdf` | hibridna enkripcija i dekripcija u odnosu na veličinu dokumenta |
 | `phases.png` / `.pdf` | svih šest faza i dva hibrida, jedan panel po fazi |
-| `literature-ahialey.png`, `-murad.png`, `-sinha.png` (+ `.pdf`) | samo ako je mjerena postavka iz tog rada (njegove veličine; za Sinha 1 KiB sa RSA-2048): naša najbolja verzija prema vremenima iz rada |
+| `literature-ahialey.png`, `literature-murad.png`, `literature-sinha.png` (+ `.pdf`) | samo ako je mjerena postavka iz rada (veličine iz rada Ahialey et al.; za Sinha 1 KiB sa RSA-2048): naša najbolja verzija prema vremenima iz radova |
 
 Grafikoni imaju log skale na obje ose, liniju za medijanu i traku za raspon
 p10–p90. Svaka verzija ima svoju boju (paleta provjerena za daltonizam) i svoj
@@ -592,7 +614,7 @@ I/O problemi (nepostojeći fajl, postojeći fajl bez `overwrite`) su `OSError`.
 | `reports.write_benchmark_summary(results, path)` | `.csv` → sva mjerenja; ostalo → tekstualni izvještaj (medijana, p10–p90) |
 | `reports.plot_hybrid_totals(results, path)`, `reports.plot_benchmark_results(results, path)` | grafikoni (PNG + vektorski PDF) |
 | `reports.plot_literature_comparison(results, path)` | stupci: Ahialey et al. 2025 (`reports.AHIALEY_2025`) prema našoj najboljoj verziji, sa ubrzanjem |
-| `reports.plot_murad_comparison(results, path)`, `reports.plot_sinha_comparison(results, path)` | Murad i Rahouma 2021 (~8 s za 500 MB) i Sinha 2026 (po operaciji, RSA-2048) prema našoj najboljoj verziji |
+| `reports.plot_murad_comparison(results, path)`, `reports.plot_sinha_comparison(results, path)` | Murad i Rahouma 2021 (~8 s za 500 MB) i Sinha 2026 po operaciji (tačke, log skala) prema našoj najboljoj verziji |
 | `reports.phase_stats(samples)` | broj, medijana, p10, p90, prosjek, min, max |
 
 `BenchmarkResult` ima `input_size_bytes`, `iterations`, `phase_timings`,
@@ -602,7 +624,7 @@ kriptografije se prosljeđuju.
 
 ## Testovi
 
-`pytest -q` — 435 testova:
+`pytest -q` — 437 testova:
 
 | Fajl | Šta provjerava |
 | --- | --- |
@@ -614,7 +636,7 @@ kriptografije se prosljeđuju.
 | `test_backends.py` | sve tri verzije daju isti rezultat; C `modexp` = Python `pow`; višenitni C AES-GCM preko granica dijelova = OpenSSL za 1–8 niti |
 | `test_serialization.py`, `test_files.py` | format paketa, strogo učitavanje, atomaran upis, greške upisa |
 | `test_integration.py` | slanje/prijem preko fajlova; izmijenjen paket nikad ne proizvodi izlaz |
-| `test_demo.py` | demo prolazi, izvještaj, poređenje verzija, svaka verzija posebno |
+| `test_demo.py` | demo prolazi, izvještaj, poređenje verzija, svaka verzija posebno, koraci numerisani bez rupa (i sa `--no-compare`) |
 | `test_benchmark.py` | mjerenje faza i ponavljanja, sve verzije i referenca, preskakanje osnovne verzije, statistika (medijana, p10, p90), CSV i izvještaj bez sadržaja dokumenta, grafikoni (PNG + PDF) i poređenje sa literaturom, komanda `doccrypt-benchmark` |
 
 ## Struktura projekta
@@ -661,13 +683,14 @@ doccrypt/
 │       └── literature.py   # rezultati iz radova i grafikoni poređenja
 ├── literature/             # radovi sa kojima poredimo rezultate (Murad i Rahouma, Ahialey et al., Sinha)
 ├── upustva-za-pisanje/     # upute za laboratorijske vježbe i izvještaj
+├── docs/demo/izlaz.txt     # primjer ispisa doccrypt-demo
 ├── docs/benchmark/         # rezultati benchmarka na koje se README poziva
 │   ├── hybrid.png          # hibridna enkripcija / dekripcija po veličini
 │   ├── phases.png          # sve faze po veličini
 │   ├── summary.txt         # medijana i p10–p90 po fazi i verziji
 │   ├── samples.csv         # sva pojedinačna mjerenja
 │   └── literatura/         # poređenje sa radovima: literature-*.png, izvještaji i mjerenja
-└── tests/                  # 435 testova
+└── tests/                  # 437 testova
     ├── conftest.py         # zajednički ključevi i dokument
     ├── test_*.py           # po modulu (vidi odjeljak Testovi)
     ├── test_benchmark.py   # benchmark, izvještaji, grafikoni, komanda

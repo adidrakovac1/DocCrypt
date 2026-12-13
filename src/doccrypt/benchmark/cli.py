@@ -13,9 +13,10 @@ Every run writes a new folder ``<workdir>/benchmark/<date-time>/`` with
 * ``hybrid.png``    hybrid encryption / decryption against document size,
 * ``phases.png``    all six phases and the two totals, one panel each
   (both plots also as vector ``.pdf`` for the written report),
-* ``literature-ahialey.png`` / ``-murad.png`` / ``-sinha.png`` only when the
-  setup of that paper was measured (its file sizes; for Sinha 1 KiB with
-  RSA-2048): our best version against the published times.
+* ``literature-ahialey.png`` and ``literature-murad.png`` (503.61 MB) when
+  the file sizes of Ahialey et al. were measured,
+  ``literature-sinha.png`` when 1 KiB with RSA-2048 was measured: our best
+  version against the published times.
 
 Documents are random bytes; keys, passwords and document contents are never
 written anywhere.

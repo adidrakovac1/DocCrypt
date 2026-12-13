@@ -7,7 +7,8 @@ One plot per paper in ``literature/``:
 * Murad & Rahouma (2021): results only as graphs; the one number given in the
   text is ~8 s for a 500 MB file with double AES + RSA -> two bars.
 * Sinha (2026): short messages with RSA-2048; average times per operation
-  (AES ~0.1 ms, RSA 5-50 ms, signature ~10 ms) -> operation by operation.
+  (AES ~0.1 ms, RSA 5-50 ms, signature ~10 ms) -> dot plot, operation by
+  operation, on a log scale (dots, not bars: bar length means nothing there).
 
 All three are rough comparisons: the papers were measured on other computers.
 """
@@ -38,6 +39,7 @@ AHIALEY_LABEL = "Ahialey et al. 2025 (RSA-AES)"
 #: Procedia Computer Science 194 (2021): double AES + RSA takes "approximately
 #: 8 s to encrypt 500MB file" (Python 3.9, Intel i7 2.59 GHz, 8 GB RAM).
 MURAD_2021_ENCRYPT_500MB_S = 8.0
+MURAD_2021_SIZE_MB = 500.0
 MURAD_SIZE = 503_610_000  # our closest measured size (from Ahialey et al.)
 
 #: Sinha M., "Design and Implementation of a Hybrid Cryptography Based Secure
@@ -158,12 +160,16 @@ def _best(results: Sequence[BenchmarkResult], size: int, key_size: int | None = 
     return None
 
 
-def has_murad_size(results: Sequence[BenchmarkResult]) -> bool:
-    return _best(results, MURAD_SIZE) is not None
-
-
 def has_sinha_setup(results: Sequence[BenchmarkResult]) -> bool:
     return _best(results, SINHA_SIZE, SINHA_KEY) is not None
+
+
+def _fmt(value: float, digits: int = 2) -> str:
+    return f"{value:.{digits}g}".replace(".", ",")
+
+
+def has_murad_size(results: Sequence[BenchmarkResult]) -> bool:
+    return _best(results, MURAD_SIZE) is not None
 
 
 def plot_murad_comparison(results: Sequence[BenchmarkResult], output_path: Path) -> Path:
@@ -184,8 +190,8 @@ def plot_murad_comparison(results: Sequence[BenchmarkResult], output_path: Path)
     labels = ["Murad i Rahouma 2021\n(dvostruki AES + RSA, 500 MB)",
               f"DocCrypt ({IMPLEMENTATION_LABELS.get(ours.implementation, ours.implementation)})"
               f"\n(AES-256-GCM + RSA-{ours.key_size}, {format_size(MURAD_SIZE)})"]
-    values = [MURAD_2021_ENCRYPT_500MB_S, mine]
-    bars = ax.barh([1, 0], values, height=0.55, color=[PAPER_COLOR, OURS_COLOR])
+    bars = ax.barh([1, 0], [MURAD_2021_ENCRYPT_500MB_S, mine], height=0.55,
+                   color=[PAPER_COLOR, OURS_COLOR])
     ax.bar_label(bars, labels=["~8 s (iz teksta rada)", f"{mine:.2f} s".replace(".", ",")],
                  padding=5, fontsize=10, color=INK)
     ax.set_yticks([1, 0])
@@ -200,11 +206,12 @@ def plot_murad_comparison(results: Sequence[BenchmarkResult], output_path: Path)
 
 
 def plot_sinha_comparison(results: Sequence[BenchmarkResult], output_path: Path) -> Path:
-    """Operation by operation for short messages with RSA-2048: the averages
-    from Sinha (2026) against our medians for a 1 KiB document (log scale).
+    """Dot plot, operation by operation, for short messages with RSA-2048: the
+    averages from Sinha (2026) against our medians for a 1 KiB document.
 
-    RSA: the paper gives a range (5-50 ms) for "RSA operations"; we show our
-    private-key operation (RSA-OAEP unwrap), the slower of the two.
+    Log scale with dots (bar length would be meaningless on a log axis). The
+    paper's RSA value is a range (5-50 ms), drawn as a line with end caps; we
+    show our private-key operation (RSA-OAEP unwrap), the slower of the two.
 
     Raises:
         ValueError: If the results do not contain 1 KiB with RSA-2048.
@@ -214,36 +221,49 @@ def plot_sinha_comparison(results: Sequence[BenchmarkResult], output_path: Path)
     ours = _best(results, SINHA_SIZE, SINHA_KEY)
     if ours is None:
         raise ValueError("no hybrid result for 1 KiB with RSA-2048")
+    ours_label = f"DocCrypt ({IMPLEMENTATION_LABELS.get(ours.implementation, ours.implementation)}), 1 KiB"
     rows = [("AES-256-GCM", "aes", "aes_encrypt"),
-            ("RSA (privatna operacija)", "rsa", "rsa_unwrap"),
+            ("RSA privatna operacija", "rsa", "rsa_unwrap"),
             ("RSA-PSS potpis", "sign", "sign")]
     plt = _pyplot()
-    fig, ax = plt.subplots(figsize=(9, 4.4), constrained_layout=True)
-    h = 0.34
-    gap = 0.02
+    fig, ax = plt.subplots(figsize=(9.5, 4.2), constrained_layout=True)
     for i, (label, key, phase) in enumerate(rows):
         y = len(rows) - 1 - i
         lo, hi = SINHA_2026_MS[key]
         mine = _median(ours, phase) * 1000
-        # A range (5-50 ms) is drawn from its lower to its upper end.
-        ax.barh(y + h / 2 + gap, hi - lo if lo != hi else hi, left=lo if lo != hi else 0,
-                height=h, color=PAPER_COLOR, label="Sinha 2026" if i == 0 else None)
-        paper_text = f"{lo:g}–{hi:g} ms (raspon)" if lo != hi else f"~{hi:g} ms"
-        ax.text(hi * 1.08, y + h / 2 + gap, paper_text.replace(".", ","), va="center",
-                fontsize=9, color=INK)
-        ax.barh(y - h / 2 - gap, mine, height=h, color=OURS_COLOR,
-                label=(f"DocCrypt ({IMPLEMENTATION_LABELS.get(ours.implementation, ours.implementation)})"
-                       if i == 0 else None))
-        ax.text(mine * 1.08, y - h / 2 - gap, f"{mine:.2g} ms".replace(".", ","), va="center",
-                fontsize=9, color=INK)
+        ax.plot([mine, lo], [y, y], color="#C9D1DA", linewidth=1.5, zorder=1)
+        if hi > lo:
+            ax.plot([lo, hi], [y, y], color=PAPER_COLOR, linewidth=3, zorder=2,
+                    solid_capstyle="butt")
+            for end in (lo, hi):
+                ax.plot([end, end], [y - 0.12, y + 0.12], color=PAPER_COLOR, linewidth=2)
+            paper_text, factor = f"{_fmt(lo)}–{_fmt(hi)} ms", f"{lo / mine:.0f}–{hi / mine:.0f}×"
+        else:
+            ax.scatter([hi], [y], s=80, color=PAPER_COLOR, edgecolors="white", linewidths=1.5,
+                       zorder=3)
+            paper_text, factor = f"~{_fmt(hi)} ms", f"~{_fmt(hi / mine)}×"
+        ax.scatter([mine], [y], s=80, marker="D", color=OURS_COLOR, edgecolors="white",
+                   linewidths=1.5, zorder=3)
+        # Ours to the lower left, the paper to the lower right: never on top of each other.
+        ax.annotate(f"{_fmt(mine)} ms", (mine, y), xytext=(-4, -17), textcoords="offset points",
+                    ha="right", fontsize=9, color=INK)
+        ax.annotate(paper_text, (hi, y), xytext=(4, -17) if hi == lo else (8, 0),
+                    textcoords="offset points", ha="left",
+                    va="baseline" if hi == lo else "center", fontsize=9, color=INK)
+        ax.annotate(f"brže {factor}".replace(".", ","), ((mine * lo) ** 0.5, y),
+                    xytext=(0, 9), textcoords="offset points", ha="center",
+                    fontsize=9, fontweight="bold", color=INK)
+    ax.scatter([], [], s=80, color=PAPER_COLOR, label="Sinha 2026 (prosjek iz rada; RSA kao raspon)")
+    ax.scatter([], [], s=80, marker="D", color=OURS_COLOR, label=ours_label + " (medijana)")
     ax.set_yticks(range(len(rows)))
     ax.set_yticklabels([r[0] for r in reversed(rows)], fontsize=10, color=INK)
+    ax.set_ylim(-0.7, len(rows) - 0.4)
     ax.set_xscale("log")
-    ax.set_xlim(0.02, 200)
+    ax.set_xlim(0.02, 300)
     ax.xaxis.set_major_formatter(_ms_label)
     ax.set_xlabel("ms, log skala (manje je bolje)", color=MUTED)
     _style(ax, grid_axis="x")
-    ax.legend(loc="lower right", frameon=False, fontsize=9)
-    ax.set_title("Kratke poruke, RSA-2048: Sinha 2026 (prosjek iz rada) i DocCrypt (1 KiB, "
-                 "medijana)\nrazličiti računari, okvirno", color=INK, fontsize=11, loc="left")
+    fig.legend(loc="outside lower center", ncol=2, frameon=False, fontsize=9)
+    ax.set_title("Kratke poruke, RSA-2048: Sinha 2026 i DocCrypt po operaciji\n"
+                 "različiti računari, okvirno poređenje", color=INK, fontsize=11, loc="left")
     return _save(plt, fig, output_path)

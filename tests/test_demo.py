@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from doccrypt.demo import main
@@ -20,6 +22,15 @@ def test_demo_runs_successfully(tmp_path, capsys):
     assert (tmp_path / "bob" / "primljeno.bin").exists()
     assert not (tmp_path / "eve" / "izlaz.bin").exists()
     assert not (tmp_path / "results").exists()
+
+
+@pytest.mark.parametrize("compare", [True, False])
+def test_demo_steps_are_numbered_without_gaps(tmp_path, capsys, compare):
+    _run(tmp_path, "--no-report", *(() if compare else ("--no-compare",)))
+    out = capsys.readouterr().out
+    numbers = [int(m) for m in re.findall(r"▸ (\d+)\. ", out)]
+    assert numbers == list(range(1, len(numbers) + 1))
+    assert len(numbers) == (6 if compare else 5)
 
 
 def test_each_run_writes_new_report(tmp_path):

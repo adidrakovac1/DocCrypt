@@ -10,7 +10,7 @@ aplikacije: šta je urađeno, kako je urađeno i šta je još ostalo.
 | 1. Kriptografija | ✅ Urađeno — vlastita implementacija, **tri verzije** | `src/doccrypt/crypto/` |
 | 2. Fajlovi i serijalizacija | ✅ Urađeno | `src/doccrypt/files/` |
 | 3. Benchmark i izvještaji | ✅ Urađeno — `doccrypt-benchmark` (faze, veličine, CSV, izvještaj, grafikoni) | `src/doccrypt/benchmark/`, `src/doccrypt/reports/` |
-| 4. Testovi i sigurnosne provjere | ✅ 435 testova prolaze | `tests/` |
+| 4. Testovi i sigurnosne provjere | ✅ 437 testova prolaze | `tests/` |
 | 5. Aplikacija | ⏳ **Sljedeći korak: desktop aplikacija** (postoji demo u terminalu) | `src/doccrypt/demo.py` |
 | 6. Prezentacija za vježbu | ✅ Urađeno | `TODO/PREZENTACIJA.md` (+ lokalni `.pptx`) |
 
@@ -171,8 +171,8 @@ AES-256-GCM za 1 GiB: bitsliced 44 s, C 1,14 s (višenitni; jednonitni je bio
 Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
 
 - **Ahialey et al. 2025** (RSA-3072 + AES-256-GCM, 251–1004 MB): oni 0,71–3,42 s
-  enkripcija, mi 0,20–1,20 s — enkripcija ~2,5–3,5× brža, dekripcija ~1,8–2,1×.
-- **Murad i Rahouma 2021**: ~8 s za 500 MB (dvostruki AES); mi 0,60 s za 503,61 MB.
+  enkripcija, mi 0,26–1,14 s — enkripcija ~2,7–3,0× brža, dekripcija ~1,9–2,3×.
+- **Murad i Rahouma 2021**: ~8 s za 500 MB (dvostruki AES); mi 0,59 s za 503,61 MB.
 - **Sinha 2026** (RSA-2048, kratke poruke): RSA 5–50 ms, potpis ~10 ms; naš cijeli
   hibrid za 1 KiB ~1,7 ms.
 
@@ -384,9 +384,12 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
 >   - `plot_murad_comparison` — Murad i Rahouma 2021: ~8 s za 500 MB (dvostruki
 >     AES, jedini broj u tekstu) prema našim 503,61 MB;
 >   - `plot_sinha_comparison` — Sinha 2026: AES, RSA (raspon 5–50 ms) i potpis
->     po operaciji prema našoj medijani za 1 KiB sa RSA-2048 (log skala).
->   Komanda ih pravi sama (`literature-ahialey.png`, `-murad.png`, `-sinha.png`)
->   kad se mjeri postavka iz rada. Ljubičasta boja radova je izabrana jer je
+>     po operaciji prema našoj medijani za 1 KiB sa RSA-2048; tačke na log
+>     skali (stupci na log osi nemaju smislenu dužinu), sa faktorom ubrzanja.
+>   Komanda ih pravi sama (`literature-ahialey.png`, `literature-murad.png`,
+>   `literature-sinha.png`) kad se mjeri postavka iz rada. Grafikoni porede
+>   vremena; propusnost (MB/s) je navedena samo u tekstu, kao zaključak.
+>   Ljubičasta boja radova je izabrana jer je
 >   magenta pala provjeru razdvojivosti za daltonizam.
 >
 > **Rezultati:** izmjereno sa `--sizes 1KiB,1MiB,10MiB,100MiB,1GiB --keygen
@@ -427,7 +430,7 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
   `pip install -e ".[dev]"` → `pytest`, `cryptography`.)*
 
 > [!NOTE]
-> **Rezime — testovi** (435, svi prolaze; `pytest -q`)
+> **Rezime — testovi** (437, svi prolaze; `pytest -q`)
 >
 > | Fajl | Šta provjerava |
 > | --- | --- |
@@ -439,7 +442,7 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
 > | `test_backends.py` | sve tri verzije daju isti rezultat; C `modexp` = `pow`; višenitni C GCM = OpenSSL (1, 2, 3, 8 niti) |
 > | `test_benchmark.py` | faze i ponavljanja, sve verzije i referenca, statistika, CSV/izvještaj, grafikoni, komanda |
 > | `test_serialization.py`, `test_files.py`, `test_integration.py` | format paketa, fajlovi, tok preko fajlova |
-> | `test_demo.py` | demo prolazi, izvještaj, poređenje verzija, svaka verzija posebno |
+> | `test_demo.py` | demo prolazi, izvještaj, poređenje verzija, svaka verzija posebno, koraci numerisani bez rupa |
 
 ## 5. Aplikacija i dokumentacija — sljedeći korak: desktop aplikacija
 
@@ -447,7 +450,7 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
   uspješno slanje/prijem, round-trip provjeru i odbijanje izmijenjenog paketa.
   *(Urađeno: `doccrypt-demo` / `src/doccrypt/demo.py` — 9 napada, vremena po
   fazama, poređenje sve tri verzije i biblioteke, izvještaj u
-  `demo-out/results/`.)*
+  `demo-out/results/`; primjer ispisa u `docs/demo/izlaz.txt`.)*
 - [ ] **Desktop aplikacija** (GUI) kao glavni korisnički interfejs: generisanje
   i učitavanje ključeva, odabir dokumenta, šifrovanje/pakovanje za primaoca,
   prijem/dešifrovanje i provjera potpisa — sve kroz interfejs, bez ručnog
@@ -482,8 +485,11 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
 
 - [x] `TODO/PREZENTACIJA.md` — materijal po slajdovima 12–25: protokol, naši
   algoritmi sa isječcima koda, tri verzije i ubrzanja, fajlovi, demo, testovi,
-  brzine (1 MiB i po veličini, macOS i Windows), poređenje sa literaturom i
+  demo (Alice, Bob, Eve), benchmark, brzine (1 MiB i po veličini dokumenta),
+  poređenje sa literaturom i
   zaključak.
+- [x] Govor za izlaganje (`TODO/GOVOR_PREZENTACIJA.txt`) — isti tekst kao bilješke
+  slajdova; **samo lokalno**, u `.gitignore`.
 - [x] Slajdovi (`TODO/DocCrypt_prezentacija.pptx`) — **samo lokalno**, u
   `.gitignore`.
 
@@ -510,7 +516,7 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
 ```bash
 source .venv/bin/activate
 pip install -e ".[dev]"                              # gradi i C verziju ako postoji kompajler
-pytest -q                                            # 435 testova
+pytest -q                                            # 437 testova
 doccrypt-demo                                        # tok, 9 napada, poređenje verzija
 DOCCRYPT_BACKEND=python doccrypt-demo --no-compare   # samo osnovna verzija
 doccrypt-benchmark                                   # faze i veličine -> CSV, izvještaj, grafikoni

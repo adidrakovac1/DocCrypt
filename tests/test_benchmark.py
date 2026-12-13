@@ -259,17 +259,21 @@ def test_literature_comparison_plot(tmp_path):
 
 
 def test_murad_and_sinha_comparison_plots(tmp_path):
-    from doccrypt.reports import plot_murad_comparison, plot_sinha_comparison
-    from doccrypt.reports.literature import MURAD_SIZE, has_murad_size, has_sinha_setup
+    from doccrypt.reports import (
+        AHIALEY_2025,
+        plot_murad_comparison,
+        plot_sinha_comparison,
+    )
+    from doccrypt.reports.literature import has_murad_size, has_sinha_setup
 
-    murad = [_result(MURAD_SIZE, "c", (0.6,))]
+    large = [_result(size, "c", (0.6,)) for size in AHIALEY_2025]
     sinha = [_result(1024, "c", (0.002,))]  # _result uses RSA-2048
-    assert has_murad_size(murad) and not has_murad_size(sinha)
-    assert has_sinha_setup(sinha) and not has_sinha_setup(murad)
-    for plot, data, name in ((plot_murad_comparison, murad, "m.png"),
+    assert has_sinha_setup(sinha) and not has_sinha_setup(large)
+    assert has_murad_size(large) and not has_murad_size(sinha)
+    for plot, data, name in ((plot_murad_comparison, large, "m.png"),
                              (plot_sinha_comparison, sinha, "s.png")):
         assert plot(data, tmp_path / name).read_bytes().startswith(b"\x89PNG")
     with pytest.raises(ValueError):
-        plot_murad_comparison(sinha, tmp_path / "x.png")
+        plot_sinha_comparison(large, tmp_path / "x.png")
     with pytest.raises(ValueError):
-        plot_sinha_comparison(murad, tmp_path / "x.png")
+        plot_murad_comparison(sinha, tmp_path / "x.png")

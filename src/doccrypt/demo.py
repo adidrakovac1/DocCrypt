@@ -314,9 +314,13 @@ def _run(
     for d in (alice_dir, bob_dir, eve_dir):
         d.mkdir(parents=True, exist_ok=True)
     password = os.urandom(16).hex().encode()
+    numbers = iter(range(1, 100))  # steps are numbered as they run (comparison is optional)
 
-    # 1. Keys ---------------------------------------------------------------
-    step(f"1. Generisanje RSA-{key_size} ključeva")
+    def numbered(title: str) -> None:
+        step(f"{next(numbers)}. {title}")
+
+    # Keys -------------------------------------------------------------------
+    numbered(f"Generisanje RSA-{key_size} ključeva")
     (alice_priv, alice_pub), ms = timed(lambda: generate_rsa_keypair(key_size))
     ok(f"Alice (pošiljalac)   {ms:7.0f} ms")
     (bob_priv, bob_pub), ms = timed(lambda: generate_rsa_keypair(key_size))
@@ -332,15 +336,15 @@ def _run(
     )
     ok("Bobov privatni ključ sačuvan šifrovan lozinkom i ponovo učitan")
 
-    # 2. Document -------------------------------------------------------------
-    step("2. Lažni dokument")
+    # Document ----------------------------------------------------------------
+    numbered("Lažni dokument")
     source = alice_dir / "dokument.bin"
     write_document(source, os.urandom(size), overwrite=True)
     document = read_document(source)
     ok(f"{source.name}: {human(len(document))}, SHA-256 {fingerprint(document)}…")
 
-    # 3. Send -----------------------------------------------------------------
-    step("3. Alice potpisuje, šifruje i šalje paket Bobu")
+    # Send --------------------------------------------------------------------
+    numbered("Alice potpisuje, šifruje i šalje paket Bobu")
     package, enc_ms = timed(
         lambda: encrypt_document_hybrid(document, bob_pub, alice_priv)
     )
@@ -353,8 +357,8 @@ def _run(
     info(f"wrapped key {len(package.encrypted_key)} B, nonce {len(package.nonce)} B, "
          f"tag {len(package.tag)} B, potpis {len(package.signature)} B")
 
-    # 4. Receive --------------------------------------------------------------
-    step("4. Bob prima i provjerava paket")
+    # Receive -----------------------------------------------------------------
+    numbered("Bob prima i provjerava paket")
     output = bob_dir / "primljeno.bin"
     loaded, load_ms = timed(lambda: load_package(package_path))
     ok(f"Učitavanje paketa (disk + JSON + Base64)   {load_ms:8.2f} ms")
@@ -378,11 +382,11 @@ def _run(
         fail("primljeni dokument se razlikuje od originala")
         return 1
 
-    # 5. Attacks --------------------------------------------------------------
+    # Comparison of the versions (optional) ----------------------------------
     versions: dict[str, dict[str, float]] = {}
     reference = None
     if compare:
-        step("5. Poređenje: tri verzije naše implementacije i biblioteka")
+        numbered("Poređenje: tri verzije naše implementacije i biblioteka")
         versions = compare_backends(document, alice_priv, bob_priv)
         for name, phases in versions.items():
             ok(f"{VERSION_LABELS[name]:<10} enkripcija {phases['Enkripcija']:9.2f} ms, "
@@ -403,7 +407,8 @@ def _run(
             else:
                 fail("Biblioteka NE može dešifrovati naš paket")
 
-    step("6. Napadi — svaki mora biti odbijen bez izlaznog fajla")
+    # Attacks ----------------------------------------------------------------
+    numbered("Napadi — svaki mora biti odbijen bez izlaznog fajla")
     original = json.loads(package_path.read_text("utf-8"))
 
     def mutate_field(field: str) -> Callable[[dict], None]:
