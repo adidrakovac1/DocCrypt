@@ -1,128 +1,440 @@
-# DocCrypt — projektni kostur
+# DocCrypt
 
-DocCrypt je aplikacija za sigurno slanje dokumenata
-hibridnom enkripcijom, digitalnim potpisom i benchmarkingom. Cilj je izraditi pokretljivu
-aplikaciju koja demonstrira cijeli tok šifrovanja, slanja/pakovanja,
-dešifrovanja i provjere potpisa, te benchmarking i prikaz dobijenih rezultata.
+DocCrypt je sistem za sigurno slanje dokumenata **hibridnom enkripcijom**
+(AES-256-GCM + RSA-OAEP) i **digitalnim potpisom** (RSA-PSS). Sve kriptografske
+algoritme smo **implementirali sami**, bez kripto biblioteka: iz standardne
+biblioteke koristimo samo `hashlib` (SHA-256, PBKDF2) i `os.urandom` (siguran
+izvor slučajnih brojeva iz operativnog sistema).
+
+Ista kriptografija postoji u **tri verzije** — osnovnoj (čisti Python),
+bitsliced + paralelnoj (čisti Python) i verziji sa vlastitim C kodom — koje daju
+bajt-identične rezultate, a razlikuju se po brzini. Biblioteka `cryptography`
+(OpenSSL) služi samo kao referenca u testovima i mjerenjima.
+
+## Status
+
+| Dio | Stanje |
+| --- | --- |
+| Kriptografija (`crypto/`) | ✅ Vlastita implementacija, tri verzije, testirano |
+| Fajlovi i serijalizacija (`files/`) | ✅ Implementirano i testirano |
+| Demo u terminalu (`doccrypt-demo`) | ✅ Slanje/prijem, 9 napada, poređenje verzija, izvještaj |
+| Testovi (`tests/`) | ✅ 394 testa, svi prolaze |
+| Benchmark i izvještaji (`benchmark/`, `reports/`) | ⏳ Sljedeći korak (postoje samo interfejsi) |
+| Desktop aplikacija | ⏳ Sljedeći korak |
+
+Detaljan spisak urađenog i preostalog posla: [`TODO/README.md`](TODO/README.md).
+Materijal za prezentaciju: [`TODO/PREZENTACIJA.md`](TODO/PREZENTACIJA.md).
+
+## Brzi početak
+
+```bash
+git clone <url-repozitorija> doccrypt && cd doccrypt
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"            # gradi i C verziju ako postoji C kompajler
+pytest -q                          # 394 testa
+doccrypt-demo                      # slanje/prijem, napadi, poređenje verzija
+python tests/speed_comparison.py   # brzine po operacijama
+```
+
+Upute po operativnom sistemu su ispod.
+
+## Instalacija
+
+### Šta je potrebno
+
+- **Python 3.11 ili noviji** (testirano na Python 3.15).
+- **Git** za kloniranje repozitorija.
+- Python paketi se instaliraju automatski kroz `pip`: `matplotlib` i `seaborn`
+  (za buduće grafikone), a za razvoj `pytest` i `cryptography` (samo kao
+  referenca u testovima — aplikacija je ne koristi).
+- **C kompajler (opcionalno)** za najbržu, C verziju kriptografije. Bez njega
+  instalacija i dalje uspije (uz upozorenje), a projekat koristi čisti Python:
+  - macOS: `xcode-select --install`
+  - Debian/Ubuntu: `sudo apt install build-essential python3-dev`
+    (Fedora: `sudo dnf install gcc python3-devel`)
+  - Windows: [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+    (radno okruženje „Desktop development with C++”)
+
+### macOS
+
+```bash
+brew install python git            # ili instaler sa python.org
+git clone <url-repozitorija> doccrypt
+cd doccrypt
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+### Linux
+
+```bash
+# Debian / Ubuntu
+sudo apt update && sudo apt install python3 python3-venv python3-pip git
+# Fedora:  sudo dnf install python3 python3-pip git
+# Arch:    sudo pacman -S python python-pip git
+
+git clone <url-repozitorija> doccrypt
+cd doccrypt
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+Ako je `python3 --version` stariji od 3.11, instaliraj noviji Python preko
+distribucije, `pyenv` ili `uv`.
+
+### Windows (PowerShell)
+
+Instaliraj Python sa [python.org](https://www.python.org/downloads/windows/)
+(označi **„Add python.exe to PATH”**) i [Git for Windows](https://git-scm.com/download/win),
+ili preko `winget install Python.Python.3.12 Git.Git`. Zatim:
+
+```powershell
+git clone <url-repozitorija> doccrypt
+cd doccrypt
+py -m venv .venv
+.venv\Scripts\Activate.ps1          # u cmd: .venv\Scripts\activate.bat
+pip install -e ".[dev]"
+```
+
+Ako PowerShell odbije aktivaciju, jednom pokreni
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+### Alternativa: `uv` (sve platforme)
+
+```bash
+uv venv
+uv pip install -e ".[dev]"
+```
+
+### Provjera instalacije
+
+```bash
+pytest -q
+python -c "from doccrypt.crypto.primitives import backend; print(backend.available(), backend.current())"
+```
+
+Svi testovi treba da prođu (394; bez C kompajlera 375 prođe, a 19 testova za C
+verziju se preskače). Druga komanda ispisuje dostupne verzije i aktivnu, npr.
+`['python', 'bitsliced', 'c'] c`. Ako se mijenja `_cfast.c`, ponovo pokreni
+`pip install -e .`.
+
+## Kako radi (protokol)
+
+```text
+Pošiljalac (Alice)                                   Primalac (Bob)
+  dokument ──► RSA-PSS potpis (Alice privatni)
+  dokument ──► AES-256-GCM (novi ključ K, nonce) ──► ciphertext + tag
+  K ─────────► RSA-OAEP (Bob javni) ───────────────► omotani ključ
+                         paket (JSON) ──────────────►  1. provjera verzije/strukture
+                                                       2. RSA-OAEP odmotaj K
+                                                       3. AES-GCM provjeri tag, dešifruj
+                                                       4. provjeri potpis (Alice javni)
+                                                       → dokument tek ako sve prođe
+```
+
+- Za svaki dokument se pravi **novi AES-256 ključ i 96-bitni nonce**; 128-bitni
+  GCM tag štiti integritet šifrovanog sadržaja.
+- AES ključ se za primaoca omotava **RSA-OAEP/SHA-256**, a originalni bajtovi
+  dokumenta se potpisuju **RSA-PSS/SHA-256** (salt 32 B).
+- Verzija paketa i nazivi algoritama ulaze u AES-GCM kao **associated data**
+  (`doccrypt/v1/AES-256-GCM+RSA-OAEP-SHA256+RSA-PSS-SHA256`), pa su i metapodaci
+  zaštićeni.
+- Primalac provjerava redom: strukturu i verziju → odmotavanje ključa → GCM tag →
+  potpis. **Dokument se vraća tek kad sve provjere prođu.** Pogrešan primalac i
+  pokvaren tag daju istu grešku sa istom porukom, da napadač ne može saznati koja
+  provjera je pala.
+- RSA ključevi su podrazumijevano 3072 bita; ispod 2048 se odbijaju (2048 je
+  dozvoljen radi brzine testova). Privatni ključevi ne putuju uz paket, a za
+  čuvanje se šifruju lozinkom (PBES2).
+
+### Format paketa
+
+```json
+{
+  "format": "doccrypt-package",
+  "version": 1,
+  "algorithms": {"encryption": "AES-256-GCM", "key_wrap": "RSA-OAEP-SHA256",
+                 "signature": "RSA-PSS-SHA256"},
+  "encrypted_key": "<Base64>", "nonce": "<Base64>", "ciphertext": "<Base64>",
+  "tag": "<Base64>", "signature": "<Base64>"
+}
+```
+
+Učitavanje je strogo: nedostajuća ili nepoznata polja, drugi format, nepoznati
+algoritmi, druga verzija, neispravan Base64, pogrešne dužine noncea/taga,
+duplirani JSON ključevi i fajlovi veći od 256 MiB se odbijaju.
+
+## Tri verzije implementacije
+
+| | **1. Osnovna** (`python`) | **2. Bitsliced** (`bitsliced`) | **3. C** (`c`) |
+| --- | --- | --- | --- |
+| Jezik | čisti Python | čisti Python | vlastiti C kod + Python |
+| AES | T-tabele, blok po blok | bitsliced: svi blokovi odjednom | T-tabele u C petlji |
+| RSA stepenovanje | Pythonov `pow` | Pythonov `pow` | vlastiti Montgomery (C) |
+| Paralelizam | ne | AES-GCM po dijelovima, potpis uporedo, prosti brojevi na svim jezgrima | CRT polovine u 2 niti, prosti brojevi na svim jezgrima |
+| Potreban kompajler | ne | ne | da |
+| Podrazumijevana | — | ako C nije izgrađen | ako je C izgrađen |
+
+Verzija se bira varijablom `DOCCRYPT_BACKEND=python|bitsliced|c`, opcijom
+`doccrypt-demo --backend …` ili u kodu sa `backend.use("…")`. Sve verzije daju
+**bajt-identične** rezultate i paket jedne verzije se dešifruje svakom drugom.
+
+- **Osnovna:** AES (FIPS 197) sa S-boxom koji se računa iz aritmetike GF(2⁸) i
+  T-tabelama; GCM sa GHASH tabelama po ključu; RSA preko Pythonovog `pow`.
+- **Bitsliced:** stanje svih blokova se čuva kao 128 "bit-ravni" (Python cijeli
+  brojevi), pa je svaka XOR/AND operacija jedan C poziv nad svim blokovima.
+  S-box je logičko kolo od 113 operacija (Boyar–Peralta), ShiftRows je samo
+  preimenovanje, ulazni brojači se grade aritmetički — ~14× brže u jednom
+  procesu. Dokumenti od 128 KiB i više se dijele na sva jezgra (GHASH dijelova
+  se spaja kao `Y = Y·Hᵐ ⊕ G`, pa je tag identičan), a potpis se računa
+  istovremeno sa enkripcijom. `DOCCRYPT_WORKERS=1` isključuje paralelni rad.
+- **C:** `primitives/_cfast.c` (samo C standardna biblioteka i Python C API):
+  AES-GCM i Montgomery modularno stepenovanje (CIOS, 64-bitne riječi, 5-bitni
+  prozor). Funkcije oslobađaju GIL, pa se dvije CRT polovine RSA računaju u
+  dvije niti. Gradi se automatski sa `pip install -e .`.
+
+### Brzine
+
+1 MiB, RSA-3072, MacBook sa 10 jezgara (4 brza + 6 štedljivih), Python 3.15,
+medijana mjerenja (`python tests/speed_comparison.py`):
+
+| Operacija | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
+| --- | --- | --- | --- | --- |
+| Generisanje RSA ključa | ~2,4 s | ~0,7 s | ~0,15 s | ~0,05–0,3 s |
+| AES-256-GCM enkripcija | 1318 ms | 33–49 ms | 6,7 ms | 0,29 ms |
+| RSA-OAEP odmotavanje | 32 ms | 32 ms | 4,6 ms | 2,0 ms |
+| RSA-PSS potpis | 33 ms | 33 ms | 5,4 ms | 2,7 ms |
+| RSA-PSS provjera | 1,2 ms | 1,2 ms | 1,0 ms | 0,7 ms |
+| Hibridna enkripcija | 1343 ms | 37–45 ms | 12–17 ms | 2,8 ms |
+| Hibridna dekripcija | 1316 ms | 66 ms | 12 ms | 3,5 ms |
+| **Ubrzanje vs. osnovna** | 1× | **~25×** | **~110×** | ~410× |
+
+C verzija je ukupno ~4× sporija od OpenSSL-a (RSA ~2×). Preostala razlika kod
+AES-a dolazi od posebnih instrukcija procesora (AES-NI / ARMv8 Crypto) koje
+OpenSSL koristi, a mi algoritam namjerno računamo sami. Generisanje ključa jako
+varira od pokretanja do pokretanja (zavisi od toga koliko brzo se nađe prost
+broj).
+
+## Demo u terminalu
+
+```bash
+doccrypt-demo                              # ili: python -m doccrypt.demo
+doccrypt-demo --size 5MiB --key-size 4096  # veći dokument i ključ (default 1MiB, 3072)
+doccrypt-demo --backend bitsliced          # glavni tok sa određenom verzijom
+doccrypt-demo --no-compare                 # bez poređenja verzija (brže)
+doccrypt-demo --workdir drugi-folder       # drugi radni folder (default demo-out)
+doccrypt-demo --no-report                  # bez .txt izvještaja
+```
+
+Šta demo radi:
+
+1. generiše RSA ključeve za Alice (pošiljalac), Boba (primalac) i Eve (napadač);
+   Bobov privatni ključ se čuva šifrovan lozinkom i ponovo učitava;
+2. pravi lažni dokument od nasumičnih bajtova;
+3. Alice potpisuje, šifruje i čuva paket; Bob ga učitava, dešifruje, provjerava
+   potpis i poredi SHA-256 sa originalom;
+4. mjeri **sve tri verzije i biblioteku** na istim ključevima i dokumentu i
+   provjerava da biblioteka prihvata paket naše implementacije;
+5. pokreće **9 napada** — izmijenjen ciphertext, tag, nonce, omotani ključ i
+   potpis; nepodržana verzija; nepoznat algoritam; Eve dešifruje Bobov paket;
+   Eve se predstavlja kao Alice. Svi moraju biti odbijeni bez izlaznog fajla.
+
+Fajlovi simulacije idu u `demo-out/`, a svako pokretanje pravi izvještaj
+`demo-out/results/rezultat-<datum-vrijeme>.txt` (veličina dokumenta, protokoli,
+vremena, poređenje verzija, ishod napada). Sadržaj dokumenta, privatni ključevi i
+lozinke se nigdje ne ispisuju — samo SHA-256 otisak.
+
+### Poređenje brzine po operacijama
+
+```bash
+python tests/speed_comparison.py --size 1MiB --key-size 3072 --repeat 5
+```
+
+Mjeri svaku operaciju za sve dostupne verzije i biblioteku i, pored ispisa,
+pravi izvještaj `demo-out/results-speed/brzina-<datum-vrijeme>.txt` sa podacima
+o sistemu (OS, broj jezgara, verzija Pythona). `--no-report` to isključuje.
+
+## Korištenje iz koda
+
+```python
+from doccrypt.crypto import (
+    decrypt_document_hybrid,
+    encrypt_document_hybrid,
+    export_key_pem,
+    generate_rsa_keypair,
+    load_key_pem,
+)
+from doccrypt.files import load_package, save_package
+
+sender_private, sender_public = generate_rsa_keypair()          # RSA-3072
+recipient_private, recipient_public = generate_rsa_keypair()
+
+# Pošiljalac: potpis + šifrovanje za primaoca, paket u fajl
+package = encrypt_document_hybrid(b"tajni dokument", recipient_public, sender_private)
+save_package("paket.json", package)
+
+# Primalac: učitavanje, dešifrovanje + provjera potpisa
+document = decrypt_document_hybrid(load_package("paket.json"), recipient_private, sender_public)
+assert document == b"tajni dokument"
+
+# Privatni ključ zaštićen lozinkom (PKCS#8 + PBES2)
+pem = export_key_pem(recipient_private, password=b"jaka-lozinka")
+same_key = load_key_pem(pem, "private", password=b"jaka-lozinka")
+
+# Izbor verzije implementacije
+from doccrypt.crypto.primitives import backend
+with backend.use("bitsliced"):
+    package = encrypt_document_hybrid(b"...", recipient_public, sender_private)
+```
+
+> [!NOTE]
+> Paralelni dio (generisanje ključa, `bitsliced` verzija) koristi radne procese.
+> Na macOS-u i Windowsu svaki radni proces ponovo učitava glavnu skriptu, pa kod
+> u vlastitoj skripti stavi pod `if __name__ == "__main__":`. Kod pokrenut sa
+> standardnog ulaza (`python - <<EOF`) ne može pokrenuti radne procese: rezultat
+> je i dalje tačan (sve se izračuna u jednom procesu), ali se ispišu poruke o
+> greškama radnih procesa. `DOCCRYPT_WORKERS=1` potpuno isključuje radne procese.
+
+## Interfejsi modula
+
+### `crypto` — javni API
+
+- `generate_rsa_keypair(key_size=3072)` — par ključeva; odbija veličine van
+  2048–16384 bita.
+- `export_key_pem(key, password=None)` — privatni ključ kao PKCS#8 (sa lozinkom:
+  PBES2 = PBKDF2-HMAC-SHA256, 600 000 iteracija + AES-256-CBC), javni kao
+  SubjectPublicKeyInfo. Format je bajt-identičan OpenSSL-ovom.
+- `load_key_pem(pem_data, key_type, password=None)` — učitava ključ očekivanog
+  tipa (`"private"`/`"public"`), prihvata i PKCS#1; provjerava da je RSA, da nije
+  preslab i da su brojevi konzistentni.
+- `encrypt_document_hybrid(document, recipient_public_key, sender_private_key)` →
+  `EncryptedPackage`.
+- `decrypt_document_hybrid(package, recipient_private_key, sender_public_key)` →
+  dokument, samo ako sve provjere prođu.
+- `sign_document(...)` / `verify_signature(...)` — RSA-PSS; `verify_signature`
+  vraća `False` za neispravan potpis.
+- `EncryptedPackage` — verzija, omotani AES ključ, nonce, ciphertext, tag i potpis.
+
+### `crypto.primitives` — naši algoritmi
+
+- `aes` — `AES(key)`: `encrypt_block`, `decrypt_block`, `ctr_keystream`;
+  `cbc_encrypt` / `cbc_decrypt` (PKCS#7).
+- `gcm` — `gcm_encrypt(key, nonce, data, aad, workers=None)` → `(ciphertext, tag)`,
+  `gcm_decrypt(...)` (baca `AuthenticationError`); samo 96-bitni nonce.
+- `rsa` — `generate_private_key`, `oaep_encrypt` / `oaep_decrypt`, `pss_sign` /
+  `pss_verify`, `is_probable_prime`, `generate_prime`.
+- `asn1`, `pem` — strogi DER i PEM.
+- `bitslice` — bitsliced AES-CTR (verzija 2).
+- `_cfast` — C funkcije `gcm` i `modexp` (verzija 3, opcionalno).
+- `backend` — `current()`, `available()`, `use(name)`, `powmod(...)`.
+- `_pool` — zajednički pool procesa (`DOCCRYPT_WORKERS`).
+
+### `files`
+
+- `read_document(path)` / `write_document(path, contents, overwrite=False)`.
+- `save_package(path, package, overwrite=False)` / `load_package(path)`.
+- Upis je atomaran (privremeni fajl → `fsync` → premještanje), postojeći fajl se
+  ne prepisuje bez `overwrite=True`, novi fajlovi dobijaju dozvole `0600`.
+
+### Greške (`crypto.errors`)
+
+Sve nasljeđuju `DocCryptError`:
+
+| Greška | Kada se javlja | Nasljeđuje i |
+| --- | --- | --- |
+| `InvalidKeyError` | neispravan, preslab ili pogrešan tip ključa, pogrešna lozinka | `ValueError` |
+| `MalformedPackageError` | polja paketa nedostaju, pogrešnog su tipa ili dužine, nepoznat algoritam | `ValueError` |
+| `UnsupportedVersionError` | nepoznata verzija paketa | `MalformedPackageError` |
+| `DecryptionError` | pogrešan primalac ili izmijenjen ciphertext/tag/nonce (ista poruka) | — |
+| `SignatureVerificationError` | potpis ne odgovara javnom ključu pošiljaoca | — |
+
+I/O problemi (nepostojeći fajl, postojeći fajl bez `overwrite`) su `OSError`.
+
+### `benchmark` i `reports` — još nije implementirano
+
+Postoje samo interfejsi (`runner.py`, `models.py`, `plots.py`, `summary.py`).
+Plan je u [`TODO/README.md`](TODO/README.md), kategorija 3.
+
+## Testovi
+
+`pytest -q` — 394 testa:
+
+| Fajl | Šta provjerava |
+| --- | --- |
+| `test_keys.py` | generisanje, PEM/PKCS#8/PBES2, pogrešne lozinke, slabi i ne-RSA ključevi, PKCS#1 |
+| `test_signatures.py` | ispravan i izmijenjen potpis/dokument, pogrešan ključ |
+| `test_hybrid.py` | round-trip, izmjena svakog polja, pogrešan primalac/pošiljalac, verzije, dužine |
+| `test_primitives.py` | zvanični test vektori (AES FIPS 197, AES-GCM 13–16), S-box kolo na svih 256 ulaza, bitslicing, paralelni GCM, Miller-Rabin, OAEP, PSS, DER, PEM |
+| `test_reference_compat.py` | poređenje sa bibliotekom `cryptography`: AES/GCM/CBC/PEM bajt-identični, ključevi/OAEP/PSS u oba smjera |
+| `test_backends.py` | sve tri verzije daju isti rezultat; C `modexp` = Python `pow` |
+| `test_serialization.py`, `test_files.py` | format paketa, strogo učitavanje, atomaran upis, greške upisa |
+| `test_integration.py` | slanje/prijem preko fajlova; izmijenjen paket nikad ne proizvodi izlaz |
+| `test_demo.py` | demo prolazi, izvještaj, poređenje verzija, svaka verzija posebno |
 
 ## Struktura projekta
 
 ```text
 doccrypt/
-├── pyproject.toml
+├── pyproject.toml          # zavisnosti, komanda doccrypt-demo, pytest
+├── setup.py                # opcionalna C ekstenzija (_cfast)
 ├── README.md
-├── src/
-│   └── doccrypt/
-│       ├── __init__.py
-│       ├── crypto/
-│       │   ├── __init__.py
-│       │   ├── keys.py
-│       │   ├── models.py
-│       │   ├── hybrid.py
-│       │   └── signatures.py
-│       ├── files/
-│       │   ├── __init__.py
-│       │   ├── manager.py
-│       │   └── serialization.py
-│       ├── benchmark/
-│       │   ├── __init__.py
-│       │   ├── models.py
-│       │   └── runner.py
-│       └── reports/
-│           ├── __init__.py
-│           ├── plots.py
-│           └── summary.py
-└── tests/
-    └── (testovi za interfejse i kasnije implementacije)
+├── TODO/
+│   ├── README.md           # urađeno i preostali posao
+│   └── PREZENTACIJA.md     # materijal za prezentaciju (slajdovi 12–23)
+├── src/doccrypt/
+│   ├── demo.py             # doccrypt-demo
+│   ├── crypto/
+│   │   ├── hybrid.py       # protokol i redoslijed provjera
+│   │   ├── signatures.py   # RSA-PSS
+│   │   ├── keys.py         # ključevi, PEM/PKCS#8/SPKI, PBES2
+│   │   ├── models.py       # EncryptedPackage
+│   │   ├── errors.py       # hijerarhija grešaka
+│   │   └── primitives/     # naši algoritmi
+│   │       ├── aes.py      # AES-128/192/256, CTR keystream, CBC
+│   │       ├── gcm.py      # AES-GCM, paralelno po dijelovima
+│   │       ├── rsa.py      # prosti brojevi, RSA, OAEP, PSS
+│   │       ├── asn1.py     # DER
+│   │       ├── pem.py      # PEM
+│   │       ├── bitslice.py # bitsliced AES-CTR (verzija 2)
+│   │       ├── _cfast.c    # vlastiti C kod (verzija 3)
+│   │       ├── backend.py  # izbor verzije
+│   │       └── _pool.py    # pool procesa
+│   ├── files/              # manager.py (fajlovi), serialization.py (JSON)
+│   ├── benchmark/          # sljedeći korak
+│   └── reports/            # sljedeći korak
+└── tests/                  # 394 testa + speed_comparison.py
 ```
 
-## Kriptografski profil
+Ne ide u git (`.gitignore`): `.venv/`, `demo-out/` (fajlovi i izvještaji dema i
+mjerenja), `*.egg-info/`, `build/`, izgrađena C ekstenzija (`*.so`, `*.pyd`) i
+slajdovi (`*.pptx`).
 
-- Generisati RSA ključeve od najmanje 3072 bita.
-- Enkriptovati dokument simetrično pomoću AES-256-GCM; GCM tag služi za
-  provjeru integriteta i autentikaciju šifrovanog sadržaja.
-- Enkriptovati AES ključ za primaoca pomoću RSA-OAEP sa SHA-256.
-- Potpisati originalne bajtove dokumenta RSA-PSS sa SHA-256. Primalac prvo
-  dekriptuje i provjeri GCM tag, a zatim provjeri potpis pošiljaoca.
-- Privatni ključevi se ne šalju uz paket. PEM izvoz privatnog ključa treba
-  zaštititi lozinkom u produkciji; ključevi i lozinke se ne čuvaju u izvještaju.
+## Sigurnost i ograničenja
 
-AES-GCM autentikuje enkriptovani sadržaj, dok digitalni potpis potvrđuje
-identitet pošiljaoca i originalne bajtove dokumenta. U implementaciji treba
-validirati dužinu nonce-a/tag-a, verziju paketa i greške dekodiranja; paket
-sam po sebi ne uspostavlja povjerenje u javni ključ pošiljaoca.
+> [!WARNING]
+> Implementacija je pisana radi razumijevanja, ispravnosti i poređenja brzine,
+> **ne za produkciju**: nijedna verzija (ni C) nije pisana da radi u konstantnom
+> vremenu, pa je moguć side-channel napad. Za stvarnu upotrebu koristiti
+> provjerenu biblioteku.
 
-## Interfejsi modula
+- Potpis je posebno polje u paketu i nije šifrovan: neko ko ima javni ključ
+  pošiljaoca može provjeriti pretpostavku o sadržaju dokumenta. Rješenje bi bilo
+  šifrovati i potpis.
+- Paket ne uspostavlja povjerenje u javni ključ pošiljaoca — primalac mora
+  unaprijed znati pravi ključ (npr. provjerom otiska ključa van sistema).
+- Izvještaji i ispisi ne sadrže ključeve, lozinke ni sadržaj dokumenta.
 
-### `crypto.keys`
+## Sljedeći koraci
 
-- `generate_rsa_keypair(key_size=3072)` vraća privatni i javni RSA ključ.
-- `export_key_pem(key, password=None)` serijalizuje RSA ključ u PEM bajtove.
-  Privatni ključ treba izvoziti šifrovano kada se koristi van testova.
-- `load_key_pem(pem_data, key_type, password=None)` učitava PEM ključ
-  očekivanog tipa; implementacija treba propagirati greške neispravnog PEM-a,
-  pogrešne lozinke ili neslaganja tipa ključa.
-
-### `crypto.hybrid` i `crypto.signatures`
-
-- `encrypt_document_hybrid(...)` potpisuje izvorni dokument, generiše
-  jednokratni AES ključ i nonce, enkriptuje sadržaj AES-GCM-om i omotava AES
-  ključ RSA-OAEP-om primaoca.
-- `decrypt_document_hybrid(...)` vraća dokument samo nakon uspješne
-  autentikacije AES-GCM paketa i provjere potpisa pošiljaoca. Neispravan tag ili
-  potpis treba tretirati kao neuspjeh, nikada kao uspješnu dekripciju.
-- `sign_document(...)` i `verify_signature(...)` izlažu zasebne interfejse za
-  potpisivanje i provjeru RSA-PSS potpisa.
-- `EncryptedPackage` nosi verziju, RSA-om šifrovani AES ključ, nonce, ciphertext,
-  GCM tag i potpis. `ciphertext` i `tag` su odvojeni u transportnom modelu.
-
-### `files`
-
-`manager.py` pruža operacije za čitanje/pisanje dokumenta i čuvanje/učitavanje
-paketa. `serialization.py` definiše pretvaranje paketa u/iz JSON objekta;
-binarnu vrijednost treba kodirati Base64-om, a fajlovi pisati atomarno gdje je
-to potrebno.
-
-### `benchmark` i `reports`
-
-`runner.py` definiše mjerenje jedne faze i pokretanje ponovljenog benchmarka.
-`BenchmarkResult` čuva veličinu ulaza i uzorke vremena po fazi, umjesto samo
-prosjeka. `plots.py` priprema Matplotlib/Seaborn grafikon, a `summary.py`
-generiše tekstualni sažetak. Mjerenja treba raditi nad istim ulazom i ključevima
-za poredivost, ali ih ne koristiti kao sigurnosni dokaz.
-
-## Tok podataka
-
-1. Pošiljalac učita dokument i javni ključ primaoca; koristi svoj privatni ključ
-   za potpis.
-2. Dokument se potpiše (RSA-PSS/SHA-256), enkriptuje AES-256-GCM-om s
-   jednokratnim ključem i nonce-om, a AES ključ se omota javnim ključem
-   primaoca (RSA-OAEP/SHA-256).
-3. `EncryptedPackage` se serijalizuje u transportni format i šalje; privatni
-   ključevi ne putuju s paketom.
-4. Primalac dekodira paket, RSA privatnim ključem vraća AES ključ i
-   AES-GCM-om dekriptuje/autentikuje sadržaj.
-5. Primalac provjerava potpis javnim ključem pošiljaoca. Tek nakon uspješne
-   provjere dokument se predaje aplikaciji.
-6. Benchmark modul bilježi trajanje svake faze; report modul može prikazati
-   uzorke ili agregate na grafikonu i sažetku.
-
-## Aplikacija i prikaz rezultata
-
-Završni projekat treba biti upotrebljiva Python aplikacija, a ne samo skup
-izolovanih funkcija. Potrebno je dodati korisnički tok (npr. CLI; GUI se može
-izabrati ako to traže projektni uslovi) za odabir dokumenta, šifrovanje za
-primaoca, učitavanje/dešifrovanje paketa, provjeru potpisa i pokretanje
-benchmarka. Aplikacija treba jasno prikazati uspjeh ili grešku, bez otkrivanja
-privatnih ključeva, lozinki ili sadržaja dokumenta u logovima.
-
-Projekat implementira odabrani algoritam/strukturu u Pythonu: hibridni sistem
-RSA-OAEP + AES-256-GCM uz RSA-PSS digitalni potpis. Uz funkcionalnu
-implementaciju potrebno je demonstrirati tačnost round-tripom i neuspjeh nad
-izmijenjenim podacima, prikazati izmjerene rezultate, vizualizovati ih i
-analizirati ih. Evaluacija treba obuhvatiti:
-
-- ispravnost algoritma i provjeru integriteta/potpisa;
-- efikasnost, kroz ponovljena mjerenja vremena po fazama i veličinama ulaza;
-- kvalitet i čitljivost koda;
-- tačnost i jasnoću rezultata, grafikona i njihove analize.
+1. **Benchmark modul** (`benchmark/`, `reports/`): mjerenje svake faze (potpis,
+   AES enkripcija, RSA omotavanje i odmotavanje, AES dekripcija, provjera
+   potpisa) za više veličina dokumenata i za sve tri verzije, sa ponovljenim
+   uzorcima, agregatima (medijana, percentili), grafikonima i izvještajem.
+2. **Desktop aplikacija**: grafički interfejs za generisanje i učitavanje
+   ključeva, odabir dokumenta, šifrovanje, prijem i provjeru potpisa, sa jasnim
+   prikazom uspjeha ili greške (npr. kod izmijenjenog paketa) i izborom verzije
+   implementacije.
+3. **Analiza rezultata** za predaju: ispravnost algoritma, efikasnost po fazama i
+   veličinama ulaza, kvalitet koda i jasnoća grafikona.

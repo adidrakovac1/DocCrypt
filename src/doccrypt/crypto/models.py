@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+#: The only package format version produced and accepted by this code.
+PACKAGE_VERSION = 1
+
 
 @dataclass(frozen=True, slots=True)
 class EncryptedPackage:
@@ -23,5 +26,4 @@ class EncryptedPackage:
     ciphertext: bytes
     tag: bytes
     signature: bytes
-    version: int = 1
-
+    version: int = PACKAGE_VERSION

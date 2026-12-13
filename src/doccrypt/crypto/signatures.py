@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
-from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
+from doccrypt.crypto.keys import ensure_rsa_key
+from doccrypt.crypto.primitives.rsa import (
+    RSAPrivateKey,
+    RSAPublicKey,
+    pss_sign,
+    pss_verify,
+)
+
+# PSS parameters: SHA-256, MGF1-SHA-256 and a 32-byte salt (equal to the digest
+# size), the common interoperable choice; verification is strict about it.
 
 
 def sign_document(document: bytes, private_key: RSAPrivateKey) -> bytes:
@@ -16,9 +25,14 @@ def sign_document(document: bytes, private_key: RSAPrivateKey) -> bytes:
         Signature bytes to include in the encrypted package.
 
     Raises:
-        ValueError: If the key is unsuitable for signing.
+        InvalidKeyError: (a ``ValueError``) If the key is unsuitable for
+            signing.
+        TypeError: If ``document`` is not bytes.
     """
-    pass
+    if not isinstance(document, bytes):
+        raise TypeError("document must be bytes")
+    ensure_rsa_key(private_key, "private")
+    return pss_sign(private_key, document)
 
 
 def verify_signature(
@@ -35,7 +49,13 @@ def verify_signature(
 
     Returns:
         ``True`` only when the signature is valid; malformed or invalid
-        signatures should return ``False``.
-    """
-    pass
+        signatures return ``False``.
 
+    Raises:
+        InvalidKeyError: (a ``ValueError``) If ``public_key`` is not a usable
+            RSA public key. A bad key is a caller error, not a bad signature.
+    """
+    ensure_rsa_key(public_key, "public")
+    if not isinstance(document, bytes) or not isinstance(signature, bytes):
+        return False
+    return pss_verify(public_key, document, signature)

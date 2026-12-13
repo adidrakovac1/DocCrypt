@@ -5,14 +5,21 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "doccrypt"
 version = "0.1.0"
-description = "Hybrid document encryption and benchmarking project skeleton"
+description = "Hybrid document encryption (AES-GCM, RSA-OAEP, RSA-PSS) written from scratch in Python with an optional C backend"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "cryptography>=42.0",
     "matplotlib>=3.8",
     "seaborn>=0.13",
 ]
+
+[project.scripts]
+doccrypt-demo = "doccrypt.demo:main"
+
+[project.optional-dependencies]
+# `cryptography` is used only by tests, as a reference to compare our own
+# implementation against (correctness and speed).
+dev = ["pytest>=8.0", "cryptography>=42.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
