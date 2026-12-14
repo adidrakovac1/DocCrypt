@@ -13,6 +13,7 @@ aplikacije: šta je urađeno, kako je urađeno i šta je još ostalo.
 | 4. Testovi i sigurnosne provjere | ✅ 437 testova prolaze | `tests/` |
 | 5. Aplikacija | ⏳ **Sljedeći korak: desktop aplikacija** (postoji demo u terminalu) | `src/doccrypt/demo.py` |
 | 6. Prezentacija za vježbu | ✅ Urađeno | `TODO/PREZENTACIJA.md` (+ lokalni `.pptx`) |
+| 7. Pisani rad | ⏳ U pisanju | `izvjestaj/` (LaTeX, `acmsmall-submission.tex`) |
 
 **Sljedeće što radimo:**
 
@@ -493,6 +494,19 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
 - [x] Slajdovi (`TODO/DocCrypt_prezentacija.pptx`) — **samo lokalno**, u
   `.gitignore`.
 
+## 7. Pisani rad
+
+Rad o onome što smo implementirali piše se u folderu `izvjestaj/` (LaTeX, ACM
+šablon `acmart`, format `acmsmall`).
+
+- [x] Šablon postavljen: `acmsmall-submission.tex`, `acmart.cls`,
+  `ACM-Reference-Format.bst`, `sample-base.bib`.
+- [ ] Tekst rada: protokol, tri verzije implementacije, testovi i sigurnosne
+  provjere, rezultati mjerenja (grafikoni iz `docs/benchmark/`) i poređenje sa
+  literaturom.
+- [ ] Literatura u `.bib` fajlu (umjesto primjera iz šablona).
+- Pomoćni fajlovi prevođenja i PDF nisu u gitu (`izvjestaj/.gitignore`).
+
 ## Kriteriji spremnosti
 
 - [ ] Svi javni interfejsi imaju implementaciju i dokumentovano ponašanje
@@ -507,7 +521,7 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
   tok bez ručnog pozivanja internih funkcija.
 - [ ] Predaja prikazuje implementaciju i rezultate te ih analizira prema
   ispravnosti algoritma, efikasnosti, kvaliteti koda i kvaliteti prikaza
-  (tačnost i vizualizacija).
+  (tačnost i vizualizacija). *(Pisani rad u `izvjestaj/`.)*
 
 ---
 

@@ -21,9 +21,11 @@ bajt-identične rezultate, a razlikuju se po brzini. Biblioteka `cryptography`
 | Testovi (`tests/`) | ✅ 437 testova, svi prolaze |
 | Benchmark i izvještaji (`benchmark/`, `reports/`) | ✅ `doccrypt-benchmark`: šest faza i hibrid po veličini, sve verzije + OpenSSL, CSV, izvještaj, grafikoni |
 | Desktop aplikacija | ⏳ Sljedeći korak |
+| Pisani rad (`izvjestaj/`) | ⏳ U pisanju (LaTeX, ACM šablon `acmart`) |
 
 Detaljan spisak urađenog i preostalog posla: [`TODO/README.md`](TODO/README.md).
 Materijal za prezentaciju: [`TODO/PREZENTACIJA.md`](TODO/PREZENTACIJA.md).
+Pisani rad o implementaciji i rezultatima: [`izvjestaj/acmsmall-submission.tex`](izvjestaj/acmsmall-submission.tex).
 
 ## Brzi početak
 
@@ -155,6 +157,33 @@ verziju se preskaču). Druga komanda ispisuje dostupne verzije i aktivnu, npr.
 `['python', 'bitsliced', 'c'] c`. Ako se mijenja `_cfast.c`, ponovo pokreni
 `pip install -e .`. Na Windowsu se još 2 testa POSIX dozvola fajlova preskaču
 (435 prođe sa C kompajlerom, 411 bez njega).
+
+### Pisani rad u PDF (`izvjestaj/`, opcionalno)
+
+Za kod ne treba, samo za prevođenje rada iz LaTeX-a u PDF. Klasa `acmart.cls` i
+stil `ACM-Reference-Format.bst` su već u folderu; potrebna je LaTeX distribucija
+sa `pdflatex`, `bibtex` i `latexmk`:
+
+- **macOS:** [MacTeX](https://tug.org/mactex/) (~5 GB) ili
+  `brew install --cask mactex-no-gui`. Nakon instalacije otvoriti novi terminal
+  (komande su u `/Library/TeX/texbin`).
+- **Windows:** [MiKTeX](https://miktex.org/download) (pri instalaciji uključiti
+  automatsko instaliranje paketa koji nedostaju) i [Strawberry Perl](https://strawberryperl.com/),
+  jer je `latexmk` Perl skripta. Alternativa je [TeX Live](https://tug.org/texlive/windows.html),
+  koji već ima Perl.
+- **Linux:** `sudo apt install texlive-full` ili manje:
+  `sudo apt install texlive-latex-extra texlive-fonts-extra texlive-bibtex-extra texlive-lang-european latexmk`
+  (Fedora: `sudo dnf install texlive-scheme-full latexmk`).
+- **Bez instalacije:** [Overleaf](https://www.overleaf.com), upload cijelog
+  foldera `izvjestaj/`.
+
+```bash
+cd izvjestaj
+latexmk -pdf acmsmall-submission.tex   # -> acmsmall-submission.pdf
+latexmk -c                             # briše pomoćne fajlove
+```
+
+Pomoćni fajlovi i PDF nisu u gitu (`izvjestaj/.gitignore`).
 
 ## Kako radi (protokol)
 
@@ -683,6 +712,10 @@ doccrypt/
 │       └── literature.py   # rezultati iz radova i grafikoni poređenja
 ├── literature/             # radovi sa kojima poredimo rezultate (Murad i Rahouma, Ahialey et al., Sinha)
 ├── upustva-za-pisanje/     # upute za laboratorijske vježbe i izvještaj
+├── izvjestaj/              # pisani rad (LaTeX, ACM šablon acmart)
+│   ├── acmsmall-submission.tex # tekst rada
+│   ├── sample-base.bib     # literatura (BibTeX)
+│   └── acmart.cls, ACM-Reference-Format.bst # klasa i stil citiranja
 ├── docs/demo/izlaz.txt     # primjer ispisa doccrypt-demo
 ├── docs/benchmark/         # rezultati benchmarka na koje se README poziva
 │   ├── hybrid.png          # hibridna enkripcija / dekripcija po veličini
@@ -699,7 +732,8 @@ doccrypt/
 
 Ne ide u git (`.gitignore`): `.venv/`, `demo-out/` (fajlovi i izvještaji dema i
 mjerenja), `*.egg-info/`, `build/`, izgrađena C ekstenzija (`*.so`, `*.pyd`) i
-slajdovi (`*.pptx`).
+slajdovi (`*.pptx`), te pomoćni fajlovi i PDF prevođenja rada u `izvjestaj/`
+(vlastiti `izvjestaj/.gitignore`).
 
 ## Sigurnost i ograničenja
 
@@ -723,4 +757,5 @@ slajdovi (`*.pptx`).
    prikazom uspjeha ili greške (npr. kod izmijenjenog paketa) i izborom verzije
    implementacije.
 2. **Analiza rezultata** za predaju: ispravnost algoritma, efikasnost po fazama i
-   veličinama ulaza, kvalitet koda i jasnoća grafikona.
+   veličinama ulaza, kvalitet koda i jasnoća grafikona. Piše se kao rad u
+   `izvjestaj/` (LaTeX, `acmsmall-submission.tex`).

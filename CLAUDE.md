@@ -4,7 +4,8 @@ Hibridna enkripcija dokumenata (AES-256-GCM + RSA-OAEP) i RSA-PSS potpis, pisano
 Studentski projekat; dokumentacija je na bosanskom (ijekavica), kod, docstringovi i commit
 poruke na engleskom. Odgovaraj kratko, na bosanskom.
 
-Čitaj samo fajl koji ti treba za zadatak. Detalji su u `README.md`; preostali posao u `TODO/README.md`.
+Čitaj samo fajl koji ti treba za zadatak. Detalji su u `README.md`; preostali posao u `TODO/README.md`;
+pisani rad (LaTeX, ACM `acmart`) u `izvjestaj/acmsmall-submission.tex`.
 
 ## Komande
 
@@ -71,6 +72,8 @@ Testovi u `tests/` prate module (`test_<modul>.py`); fixture-i su u `conftest.py
 ## Rad u repozitoriju
 
 - Ciljane izmjene; ne prepisivati cijele fajlove (posebno README).
-- Pri izmjeni broja testova ili brojki uskladiti `README.md`, `TODO/README.md` i `TODO/PREZENTACIJA.md`.
-- Prezentacija `TODO/DocCrypt_prezentacija.pptx` i lokalni fajlovi iz `.gitignore` ne idu u git.
+- Pri izmjeni broja testova ili brojki uskladiti `README.md`, `TODO/README.md`, `TODO/PREZENTACIJA.md`
+  i rad u `izvjestaj/`.
+- Prezentacija `TODO/DocCrypt_prezentacija.pptx` i lokalni fajlovi iz `.gitignore` ne idu u git
+  (ni pomoćni fajlovi i PDF prevođenja u `izvjestaj/`, vidi `izvjestaj/.gitignore`).
 - Commit i push samo na zahtjev.
