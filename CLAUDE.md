@@ -12,10 +12,12 @@ pisani rad (LaTeX, ACM `acmart`) u `izvjestaj/acmsmall-submission.tex`.
 ```bash
 source .venv/bin/activate
 pip install -e ".[dev]"            # ponovo nakon izmjene _cfast.c
-pytest -q                          # 437 testova, ~20 s
+pytest -q                          # 489 testova, ~25 s
 pytest -q tests/test_hybrid.py     # samo jedan modul
 doccrypt-demo [--backend python|bitsliced|c] [--no-compare] [--size 5MiB]
 doccrypt-benchmark [--sizes 1KiB,1MiB] [--backends c] [--keygen]   # -> demo-out/benchmark/
+doccrypt-app [--eve] [--demo] [--name Bob]       # početni prozor; prozori unutar app (treba Tk)
+doccrypt-relay [--port 47900]                    # relej server za uređaje iz različitih mreža
 python tests/speed_comparison.py   # starije: brzine po operacijama
 ```
 
@@ -42,6 +44,7 @@ Osvježavanje `src/doccrypt.egg-info/` (PKG-INFO, SOURCES.txt, requires.txt; gen
 | `crypto/primitives/_pool.py` | zajednički pool procesa |
 | `files/manager.py` | čitanje i atomaran upis fajlova i paketa (0600, limit 256 MiB) |
 | `files/serialization.py` | strogi JSON format paketa (`doccrypt-package`) |
+| `app/` | `doccrypt-app`: `protocol.py` (okviri), `discovery.py` (UDP), `peer.py` (uređaj), `relay.py` (relej server), `eve.py` (napadač), `gui.py` (Tkinter: `Home`, `PeerApp`, `EveApp`) |
 | `demo.py` | `doccrypt-demo`: tok Alice/Bob/Eve, 9 napada, poređenje, izvještaj |
 | `benchmark/` | `runner.py` (faze, `run_benchmark`), `reference.py` (OpenSSL), `cli.py` (`doccrypt-benchmark`) |
 | `reports/` | `summary.py` (CSV, izvještaj, statistika), `plots.py` (grafikoni PNG + PDF) |

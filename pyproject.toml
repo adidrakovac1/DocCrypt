@@ -16,6 +16,8 @@ dependencies = [
 [project.scripts]
 doccrypt-demo = "doccrypt.demo:main"
 doccrypt-benchmark = "doccrypt.benchmark.cli:main"
+doccrypt-app = "doccrypt.app.gui:main"
+doccrypt-relay = "doccrypt.app.relay:main"
 
 [project.optional-dependencies]
 # `cryptography` is used only by tests, as a reference to compare our own

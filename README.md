@@ -18,9 +18,9 @@ bajt-identične rezultate, a razlikuju se po brzini. Biblioteka `cryptography`
 | Kriptografija (`crypto/`) | ✅ Vlastita implementacija, tri verzije, testirano |
 | Fajlovi i serijalizacija (`files/`) | ✅ Implementirano i testirano |
 | Demo u terminalu (`doccrypt-demo`) | ✅ Slanje/prijem, 9 napada, poređenje verzija, izvještaj |
-| Testovi (`tests/`) | ✅ 437 testova, svi prolaze |
+| Testovi (`tests/`) | ✅ 489 testova, svi prolaze |
 | Benchmark i izvještaji (`benchmark/`, `reports/`) | ✅ `doccrypt-benchmark`: šest faza i hibrid po veličini, sve verzije + OpenSSL, CSV, izvještaj, grafikoni |
-| Desktop aplikacija | ⏳ Sljedeći korak |
+| Desktop aplikacija (`doccrypt-app`) | ✅ Početni prozor, prozori uređaja i napadača (Eve) unutar jedne aplikacije, slanje između računara, provjera otisaka ključeva |
 | Pisani rad (`izvjestaj/`) | ⏳ U pisanju (LaTeX, ACM šablon `acmart`) |
 
 Detaljan spisak urađenog i preostalog posla: [`TODO/README.md`](TODO/README.md).
@@ -33,9 +33,10 @@ Pisani rad o implementaciji i rezultatima: [`izvjestaj/acmsmall-submission.tex`]
 git clone <url-repozitorija> doccrypt && cd doccrypt
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"            # gradi i C verziju ako postoji C kompajler
-pytest -q                          # 437 testova
+pytest -q                          # 489 testova
 doccrypt-demo                      # slanje/prijem, napadi, poređenje verzija
 doccrypt-benchmark                 # brzine po fazama i veličinama -> CSV, izvještaj, grafikoni
+doccrypt-app                       # desktop aplikacija, početni prozor (treba Tk, vidi Instalacija)
 ```
 
 Upute po operativnom sistemu su ispod.
@@ -58,6 +59,13 @@ Upute po operativnom sistemu su ispod.
   - Windows: MSVC iz [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
     (radno okruženje „Desktop development with C++”, sa Windows SDK-om); VS Code
     nije dovoljan jer nema kompajler. Detalji u odjeljku [Windows](#windows-powershell).
+- **Tk** za desktop aplikaciju (`tkinter`). Python sa python.org (macOS, Windows)
+  ga već ima; inače:
+  - macOS (Homebrew): `brew install python-tk@3.15` (verzija kao kod Pythona)
+  - Debian/Ubuntu: `sudo apt install python3-tk` (Fedora: `sudo dnf install python3-tkinter`)
+
+  Provjera: `python -c "import tkinter"`. Bez Tk-a sve ostalo radi, samo se
+  `doccrypt-app` ne pokreće.
 
 ### macOS
 
@@ -152,11 +160,11 @@ pytest -q
 python -c "from doccrypt.crypto.primitives import backend; print(backend.available(), backend.current())"
 ```
 
-Svi testovi treba da prođu (437; bez C kompajlera 413 prođe, a 23 testa za C
-verziju se preskaču). Druga komanda ispisuje dostupne verzije i aktivnu, npr.
+Svi testovi treba da prođu (489; bez C kompajlera 465 prođe, a 23 testa za C
+verziju se preskaču; bez ekrana, npr. na serveru, preskaču se i 5 testova prozora). Druga komanda ispisuje dostupne verzije i aktivnu, npr.
 `['python', 'bitsliced', 'c'] c`. Ako se mijenja `_cfast.c`, ponovo pokreni
 `pip install -e .`. Na Windowsu se još 2 testa POSIX dozvola fajlova preskaču
-(435 prođe sa C kompajlerom, 411 bez njega).
+(487 prođe sa C kompajlerom, 463 bez njega).
 
 ### Pisani rad u PDF (`izvjestaj/`, opcionalno)
 
@@ -447,6 +455,178 @@ Fajlovi simulacije idu u `demo-out/`, a svako pokretanje pravi izvještaj
 vremena, poređenje verzija, ishod napada). Sadržaj dokumenta, privatni ključevi i
 lozinke se nigdje ne ispisuju — samo SHA-256 otisak.
 
+## Desktop aplikacija (`doccrypt-app`)
+
+> Ilustrovano uputstvo (šta radi svaka opcija, sa označenim snimcima ekrana):
+> [`docs/app/DocCrypt-uputstvo-aplikacija.pdf`](docs/app/DocCrypt-uputstvo-aplikacija.pdf).
+
+Slanje dokumenata između računara u lokalnoj mreži, sa grafičkim interfejsom
+(Tkinter). Sve je jedna aplikacija: `doccrypt-app` otvara **početni prozor**, a
+iz njega se otvaraju prozori uređaja (Alice, Bob, …) i, u načinu sa napadačem,
+prozor Eve. Prozori su unutar iste aplikacije, ali se ponašaju kao odvojeni
+računari (svaki ima svoj ključ, port i folder). Ista aplikacija radi i na više
+računara u istoj mreži.
+
+**Početni prozor:**
+
+- **Način rada**: *bez napadača* (samo uređaji) ili *sa napadačem* (dozvoljen i
+  prozor Eve). Prelazak na način bez napadača zatvara otvorene prozore Eve.
+- **Verzija implementacije** (`python`, `bitsliced`, `c`), jedna za cijelu
+  aplikaciju; isti izbor postoji i u svakom prozoru uređaja.
+- **Brzi start**: „Alice i Bob“ ili „Alice, Bob i Eve“.
+- **Novi prozor**: uloga (uređaj ili Eve), ime, veličina RSA ključa i osnovni
+  folder (**Odaberi…**).
+  Predloženo ime je prvo slobodno (Alice, Bob, Carol, Dave, pa „Uređaj N“), a
+  može se upisati bilo koje, do 64 znaka; dva otvorena prozora ne mogu imati
+  isto ime.
+- **Otvoreni prozori**: ime, uloga, TCP port i folder; „Prikaži“, „Zatvori“ i
+  „Otvori folder“.
+- Meni **Prozor** (novi uređaj `Cmd/Ctrl+N`, nova Eve, početni prozor) i meni
+  **Pomoć → Komande i opcije** sa spiskom svih komandi.
+
+**Komande** (sve je dostupno i u početnom prozoru; opcije su samo prečica):
+
+```bash
+doccrypt-app                         # početni prozor, bez napadača
+doccrypt-app --eve                   # način sa napadačem + odmah otvoren prozor Eve
+doccrypt-app --name Alice            # odmah otvori uređaj „Alice“
+doccrypt-app --name Alice --name Bob # više uređaja odjednom
+doccrypt-app --demo                  # odmah otvori Alice i Bob
+doccrypt-app --demo --eve            # odmah otvori Alice, Bob i Eve
+doccrypt-app --key-size 4096         # RSA ključ za nove prozore (2048–16384, paran)
+doccrypt-app --backend python        # verzija implementacije (default: najbrža dostupna)
+doccrypt-app --port 47801            # TCP port prvog uređaja (zauzet -> slobodan)
+doccrypt-app --data-dir FOLDER       # osnovni folder; svaki prozor koristi FOLDER/<ime>
+doccrypt-app --relay HOST:PORT       # adresa relej servera (default 127.0.0.1:47900)
+doccrypt-app --relay-server          # odmah pokreni relej server u aplikaciji
+doccrypt-relay [--port 47900]        # samo relej server, bez prozora (npr. na serveru)
+doccrypt-app -h                      # spisak opcija
+python -m doccrypt.app ...           # isto, bez instalirane komande
+```
+
+Prvi uređaj dobija port 47801, ostali slobodan port. Uređaj čuva primljene
+dokumente u `<folder>/<ime>/primljeno/`, a Eve dešifrovane u
+`<folder>/<ime>/ukradeno/`; osnovni folder je `~/DocCrypt` (ili
+`DOCCRYPT_APP_DIR`, odnosno `--data-dir`). Folder se bira i u aplikaciji: osnovni
+na početnom prozoru (**Folder: Odaberi…**), a za pojedini prozor u meniju
+**Folder ▾ → Promijeni folder primljenih…** (Eve: **Folder ukradenih ▾**).
+Aplikacija provjerava da se u izabrani folder može pisati.
+
+**Na više računara**: na svakom računaru pokreni `doccrypt-app` i otvori jedan
+uređaj (npr. `doccrypt-app --name Bob`), a na računaru napadača
+`doccrypt-app --eve`. Uređaji se sami pronađu u lokalnoj mreži.
+
+**Preko interneta (relej server)**: kad uređaji nisu u istoj mreži (npr. kod
+kuće i na fakultetu), router ne pušta dolazne veze. Tada se oba uređaja spoje
+**prema van** na isti relej server:
+
+1. Na računaru koji oba vide pokreni `doccrypt-relay` (ili na početnom prozoru
+   **Pokreni server ovdje**); server sluša na TCP portu 47900.
+2. U prozoru uređaja, kartica **Preko servera (relej)**: upiši adresu servera,
+   klikni **Nova soba** i javi kod sobe (npr. `47-sunce-most`) drugoj strani.
+3. Obje strane kliknu **Spoji preko servera** sa istim kodom; server ih upari.
+4. Dalje je sve isto kao u lokalnoj mreži: poređenje otisaka naglas, slanje,
+   4 provjere kod primaoca.
+
+Server samo prosljeđuje bajtove: vidi IP adrese, vrijeme i veličine, ali ne i
+sadržaj ni ime dokumenta. Izmjenu koju napravi server primalac odbija, isto kao
+Evinu (test `test_dishonest_relay_cannot_change_documents`). Zlonamjeran server
+bi mogao pokušati zamjenu ključeva; to otkriva poređenje otisaka. Da bi server
+bio dostupan sa interneta, treba javni server (npr. besplatni Oracle Cloud
+Always Free) ili prosljeđivanje porta na routeru. Soba čeka drugu stranu do 10
+minuta (**Otkaži čekanje** prekida ranije).
+
+Ako spajanje javi **timed out**, adresa servera nije dostupna sa tog računara:
+
+- **Promijenjena mreža**: adresa u polju „Server“ je ona iz trenutka pokretanja
+  servera. Nakon promjene Wi-Fi mreže klikni **Zaustavi server** pa **Pokreni
+  server ovdje** (ili upiši novu adresu iz zaglavlja prozora).
+- **Privatna adresa**: adrese `192.168.x.x`, `10.x.x.x` i `172.16–31.x.x`
+  dostupne su samo unutar iste mreže. Server na laptopu zato ne vidi računar iz
+  druge mreže; treba javni server, prosljeđivanje porta 47900 ili VPN mreža
+  (npr. Tailscale, adresa `100.x.y.z`).
+- **Firewall**: na računaru sa serverom dozvoli dolazne veze za Python.
+
+**Connection refused** znači da server na toj adresi ne radi ili je port pogrešan.
+
+**Najlakše između različitih mreža: VPN (Tailscale).** Bez servera i bez
+izmjena u kodu; besplatno za ličnu, nekomercijalnu upotrebu:
+
+1. Oba računara instaliraju Tailscale (<https://tailscale.com/download>) i
+   prijave se. Ti pozoveš druga u svoju mrežu (admin konzola → **Users → Invite
+   users**) ili on podijeli svoj računar sa tobom.
+2. Svaki računar dobije adresu tipa `100.x.y.z` (piše u Tailscale aplikaciji;
+   na macOS-u i `tailscale ip -4`). Računari se tada vide kao da su u istoj mreži.
+3. U DocCryptu, kartica **Lokalna mreža**: upiši drugovu adresu i port iz
+   njegovog zaglavlja, npr. `100.101.102.103:47801`, i klikni **Ručno**.
+   Lista uređaja ostaje prazna jer VPN ne prenosi objave (UDP broadcast), pa
+   se adresa upisuje ručno.
+4. Dalje sve isto: otisci naglas, slanje, 4 provjere.
+
+Relej server tu nije potreban. Ako ga ipak koristiš, pokreni ga kod sebe i
+drug upiše `100.x.y.z:47900` (tvoju Tailscale adresu).
+
+**Prozor uređaja**: kartice **Lokalna mreža** (lista uređaja u mreži i ručni
+unos `IP:port`) i **Preko servera (relej)** (server, kod sobe), otisak
+vlastitog i tuđeg ključa, potvrda otisaka, slanje jednog ili više dokumenata,
+meni **Ključ** (novi ključ RSA-2048/3072/4096/8192, sačuvaj pod lozinkom,
+učitaj), meni **Folder** (otvori ili promijeni folder primljenih) i detalji paketa (klik na red: vremena po fazama,
+SHA-256). Oba uređaja su ravnopravna: svaki može slati i primati, i oba
+istovremeno.
+
+Tok:
+
+1. **Pronalazak**: svaki uređaj u mreži objavljuje (UDP, port 47800) ime, TCP
+   port i otisak ključa. Objava ništa ne dokazuje, jer bilo ko može objaviti
+   bilo šta. Adresa se može unijeti i ručno (`IP:port`).
+2. **Spajanje**: TCP veza (default port 47801); obje strane odmah pošalju svoj
+   javni ključ.
+3. **Otisci naglas**: korisnici uporede otiske ključeva (prvih 96 bita SHA-256
+   javnog ključa) i potvrde ih. Slanje je dozvoljeno tek kad potvrde **obje**
+   strane, a paket stigao prije toga se odbija i ne otvara se. Ovo je način na
+   koji aplikacija uspostavlja povjerenje u javni ključ.
+4. **Slanje**: isti paket kao u demu (potpis + AES-GCM + RSA-OAEP, format paketa
+   nepromijenjen). Ime fajla putuje **unutar** šifrovanog i potpisanog dijela,
+   pa ga niko u mreži ne vidi niti može promijeniti.
+5. **Prijem**: provjere idu redom iz protokola (struktura → OAEP → GCM tag →
+   potpis), a dokument se snima tek kad sve prođe. Aplikacija pamti već
+   primljene pakete i ponovljen paket (replay) odbija. Pošiljalac dobija
+   potvrdu sa ishodom: primljeno, odbijeno, ponovljeno ili nepotvrđeno.
+
+Ključ se pravi pri pokretanju, a meni **Ključ** ga čuva šifrovanog lozinkom
+(PBES2) ili učitava postojeći. Prozor i dnevnik prikazuju samo imena, veličine,
+vremena i SHA-256 otiske, nikad ključeve, lozinke ni sadržaj dokumenta.
+
+**Eve** (način sa napadačem) se u mreži objavi pod imenom stvarnog uređaja
+(polje „Predstavi se kao“), pa se žrtva spoji na nju, a Eve vezu proslijedi
+dalje. U prozoru se bira meta, način napada i da li se paketi zadržavaju, pa se
+„Postavi zamku“. Napad radi samo ako se pošiljalac spoji baš na Eve.
+
+Objava ništa ne dokazuje: kad Eve glumi „Boba“, žrtva vidi **dva** reda „Bob“
+sa različitim adresama (pravi i Evin), što odaje napad. Opcija **Sakrij metu**
+to sakriva: Eve se objavi sa `instance` id-om stvarnog uređaja i emituje češće,
+pa se oba reda spoje u **jedan** koji vodi na Eve (pravog Boba nije moguće
+ušutkati, pa je to trka koju Eve skoro uvijek dobije). Žrtva tada vidi samo
+jednog „Boba“; istina je i dalje tek otisak koji se uporedi nakon spajanja.
+
+Dva načina:
+
+- **Prisluškivanje i izmjena**: prave ključeve prosljeđuje, pa se otisci
+  poklapaju. Vidi samo šifrat, veličinu i nonce. Zadržani paket može
+  proslijediti, izmijeniti (šifrat, tag, nonce, omotani ključ, potpis, verziju,
+  algoritam), zamijeniti svojim dokumentom, odbaciti ili kasnije ponoviti.
+  Primalac svaku izmjenu i ponavljanje odbija; odbačen paket pošiljalac vidi po
+  tome što nema potvrde.
+- **Zamjena ključeva (MITM)**: objema stranama podmetne svoj ključ. Otisci na
+  ekranima se tada ne poklapaju sa onim što druga strana pročita naglas. Ako ih
+  korisnici ipak potvrde, Eve dešifruje i čuva svaki dokument i ponovo ga šifruje
+  pod svojim potpisom, a da niko ne primijeti. Zato se otisci moraju porediti.
+
+Kod je u `src/doccrypt/app/`: `protocol.py` (okviri: 4 bajta dužine + JSON),
+`discovery.py` (UDP objave), `peer.py` (uređaj bez interfejsa), `relay.py`
+(relej server), `eve.py`
+(napadač bez interfejsa) i `gui.py` (prozori).
+
 ## Benchmark (`doccrypt-benchmark`)
 
 ```bash
@@ -653,7 +833,7 @@ kriptografije se prosljeđuju.
 
 ## Testovi
 
-`pytest -q` — 437 testova:
+`pytest -q` — 489 testova:
 
 | Fajl | Šta provjerava |
 | --- | --- |
@@ -667,6 +847,9 @@ kriptografije se prosljeđuju.
 | `test_integration.py` | slanje/prijem preko fajlova; izmijenjen paket nikad ne proizvodi izlaz |
 | `test_demo.py` | demo prolazi, izvještaj, poređenje verzija, svaka verzija posebno, koraci numerisani bez rupa (i sa `--no-compare`) |
 | `test_benchmark.py` | mjerenje faza i ponavljanja, sve verzije i referenca, preskakanje osnovne verzije, statistika (medijana, p10, p90), CSV i izvještaj bez sadržaja dokumenta, grafikoni (PNG + PDF) i poređenje sa literaturom, komanda `doccrypt-benchmark` |
+| `test_app_gui.py` | početni prozor: prozori unutar aplikacije, način rada (Eve samo sa napadačem), zajednička verzija implementacije, izabrani folder, spajanje preko releja pokrenutog u aplikaciji, opcije komandne linije |
+| `test_relay.py` | relej server: kodovi soba, uparivanje i slanje u oba smjera, različite sobe se ne spajaju, isticanje i otkazivanje čekanja, nepošten server koji mijenja pakete (primalac odbija), zauzet port |
+| `test_app.py` | aplikacija bez prozora: okviri protokola i neispravne poruke, objave u mreži, slanje u oba smjera istovremeno, bez potvrde otisaka nema slanja, druga veza dobija „zauzeto“, svaki Evin napad i replay odbijeni, zamjena ključeva vidljiva u otiscima |
 
 ## Struktura projekta
 
@@ -697,6 +880,13 @@ doccrypt/
 │   │       ├── _cfast.c    # vlastiti C kod (verzija 3)
 │   │       ├── backend.py  # izbor verzije
 │   │       └── _pool.py    # pool procesa
+│   ├── app/                # desktop aplikacija (doccrypt-app)
+│   │   ├── protocol.py     # okviri poruka, otisak ključa
+│   │   ├── discovery.py    # UDP objave u lokalnoj mreži
+│   │   ├── peer.py         # uređaj: slanje i prijem, bez interfejsa
+│   │   ├── relay.py        # relej server (doccrypt-relay): spaja uređaje iz različitih mreža
+│   │   ├── eve.py          # napadač između dva uređaja
+│   │   └── gui.py          # Tkinter: početni prozor, uređaj, Eve
 │   ├── files/
 │   │   ├── manager.py      # čitanje i atomaran upis fajlova i paketa
 │   │   └── serialization.py # strogi JSON format paketa
@@ -717,13 +907,14 @@ doccrypt/
 │   ├── sample-base.bib     # literatura (BibTeX)
 │   └── acmart.cls, ACM-Reference-Format.bst # klasa i stil citiranja
 ├── docs/demo/izlaz.txt     # primjer ispisa doccrypt-demo
+├── docs/app/DocCrypt-uputstvo-aplikacija.pdf # ilustrovano uputstvo za aplikaciju
 ├── docs/benchmark/         # rezultati benchmarka na koje se README poziva
 │   ├── hybrid.png          # hibridna enkripcija / dekripcija po veličini
 │   ├── phases.png          # sve faze po veličini
 │   ├── summary.txt         # medijana i p10–p90 po fazi i verziji
 │   ├── samples.csv         # sva pojedinačna mjerenja
 │   └── literatura/         # poređenje sa radovima: literature-*.png, izvještaji i mjerenja
-└── tests/                  # 437 testova
+└── tests/                  # 489 testova
     ├── conftest.py         # zajednički ključevi i dokument
     ├── test_*.py           # po modulu (vidi odjeljak Testovi)
     ├── test_benchmark.py   # benchmark, izvještaji, grafikoni, komanda
@@ -747,15 +938,18 @@ slajdovi (`*.pptx`), te pomoćni fajlovi i PDF prevođenja rada u `izvjestaj/`
   pošiljaoca može provjeriti pretpostavku o sadržaju dokumenta. Rješenje bi bilo
   šifrovati i potpis.
 - Paket ne uspostavlja povjerenje u javni ključ pošiljaoca — primalac mora
-  unaprijed znati pravi ključ (npr. provjerom otiska ključa van sistema).
+  unaprijed znati pravi ključ (npr. provjerom otiska ključa van sistema). U
+  aplikaciji to je poređenje otisaka naglas; ko ga preskoči, izložen je zamjeni
+  ključeva (vidi Eve u odjeljku o aplikaciji).
+- Aplikacija ne skriva ko s kim komunicira ni veličinu dokumenta, a veza nema
+  vlastito šifrovanje (šifrovan je i potpisan samo paket).
 - Izvještaji i ispisi ne sadrže ključeve, lozinke ni sadržaj dokumenta.
 
 ## Sljedeći koraci
 
-1. **Desktop aplikacija**: grafički interfejs za generisanje i učitavanje
-   ključeva, odabir dokumenta, šifrovanje, prijem i provjeru potpisa, sa jasnim
-   prikazom uspjeha ili greške (npr. kod izmijenjenog paketa) i izborom verzije
-   implementacije.
+1. ~~**Desktop aplikacija**~~ — urađeno: `doccrypt-app` (vidi
+   [Desktop aplikacija](#desktop-aplikacija-doccrypt-app)). Ostaje prikaz
+   benchmark rezultata u aplikaciji.
 2. **Analiza rezultata** za predaju: ispravnost algoritma, efikasnost po fazama i
    veličinama ulaza, kvalitet koda i jasnoća grafikona. Piše se kao rad u
    `izvjestaj/` (LaTeX, `acmsmall-submission.tex`).

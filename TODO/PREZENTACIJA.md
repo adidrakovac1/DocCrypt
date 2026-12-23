@@ -1,7 +1,7 @@
 # DocCrypt — materijal za prezentaciju na vježbi
 
 Ovaj dokument prati drugi dio prezentacije `TODO/DocCrypt_prezentacija.pptx`
-(**slajdovi 12–25**). Prezentacija nije u gitu (`*.pptx` je u `.gitignore`).
+(**slajdovi 12–25**, a slajdovi 26–30 o desktop aplikaciji su dodani nakon toga). Prezentacija nije u gitu (`*.pptx` je u `.gitignore`).
 
 Ukratko: sistem za sigurno slanje dokumenata sa **hibridnom enkripcijom**
 (AES-256-GCM + RSA-OAEP) i **digitalnim potpisom** (RSA-PSS). Sve algoritme smo
@@ -27,6 +27,11 @@ operativnog sistema, koji se ne može napraviti čistim kodom).
 | 23 | Brzina po veličini dokumenta | [Slajd 23](#slajd-23--brzina-po-veličini-dokumenta) |
 | 24 | Poređenje sa literaturom | [Slajd 24](#slajd-24--poređenje-sa-literaturom) |
 | 25 | Zaključak | [Slajd 25](#slajd-25--zaključak-i-sljedeći-koraci) |
+| 26 | Desktop aplikacija: slanje između dva računara | [Slajd 26](#slajd-26--desktop-aplikacija-slanje-između-dva-računara) |
+| 27 | Prijem: jasan ishod za svaki paket | [Slajd 27](#slajd-27--prijem-jasan-ishod-za-svaki-paket) |
+| 28 | Eve u mreži: dva načina napada | [Slajd 28](#slajd-28--eve-u-mreži-dva-načina-napada) |
+| 29 | Jedna aplikacija, više prozora | [Slajd 29](#slajd-29--jedna-aplikacija-više-prozora) |
+| 30 | Aplikacija: pokretanje i testovi | [Slajd 30](#slajd-30--aplikacija-pokretanje-i-testovi) |
 
 Izlaganje dijele Adi (slajdovi 12–18: uvod, protokol, algoritmi, tri verzije) i Rijad
 (slajdovi 19–25: demo, testovi i benchmark, rezultati, literatura, zaključak), približno
@@ -592,6 +597,95 @@ kod lošiji. Grafikoni sa sva tri poređenja su u README-u (`docs/benchmark/lite
 
 ---
 
+## Slajd 26 — Desktop aplikacija: slanje između dva računara
+
+Lijevo četiri koraka, desno snimak Alicinog prozora (`doccrypt-app`):
+
+1. **Pronalazak u mreži** — UDP objava: ime, port i otisak ključa; objava ništa
+   ne dokazuje, jer svako može objaviti bilo šta.
+2. **Spajanje** — TCP veza; obje strane odmah pošalju svoj javni ključ.
+3. **Otisci naglas** — korisnici uporede otiske ključeva (96 bita SHA-256);
+   slanje je dozvoljeno tek kad potvrde obje strane.
+4. **Slanje i prijem** — isti paket kao u demu; ime fajla je unutar šifrovanog i
+   potpisanog dijela.
+
+Na snimku: otisci potvrđeni, `ugovor.pdf` primljen i provjeren, dva paketa koja
+je Eve izmijenila su odbijena.
+
+---
+
+## Slajd 27 — Prijem: jasan ishod za svaki paket
+
+Lijevo snimak Bobovog prozora, desno pet mogućih ishoda:
+
+- **✓ Primljeno i provjereno** — 4 provjere prošle, dokument sačuvan, pošiljalac
+  dobija potvrdu.
+- **✗ Izmijenjen paket** — ista poruka za izmijenjen paket i pogrešan ključ.
+- **✗ Pogrešan potpis** — potpis nije važeći za ključ pošiljaoca.
+- **✗ Ponovljen paket (replay)** — aplikacija pamti već primljene pakete.
+- **Otisci nisu potvrđeni** — paket se odbija i ne otvara se.
+
+U prozoru i dnevniku nema ključeva, lozinki ni sadržaja, samo imena, veličine,
+vremena i SHA-256 otisci.
+
+---
+
+## Slajd 28 — Eve u mreži: dva načina napada
+
+Lijevo dva načina, desno snimak Evinog prozora (`doccrypt-app --eve`):
+
+- **Prisluškivanje i izmjena** — Eve se predstavi kao „Bob“ i prosljeđuje prave
+  ključeve; vidi samo šifrat, veličinu i nonce; 8 izmjena paketa (šifrat, tag,
+  nonce, omotani ključ, potpis, verzija, algoritam, lažni dokument) + replay →
+  sve odbijeno. Odbačen paket pošiljalac vidi po tome što nema potvrde.
+- **Zamjena ključeva (MITM)** — Eve podmetne svoj javni ključ objema stranama;
+  otisci na ekranu se ne poklapaju sa onim što druga strana pročita naglas; ako
+  ih korisnici ipak potvrde, Eve čita svaki dokument.
+
+Poruka slajda: povjerenje u javni ključ uspostavlja poređenje otisaka.
+
+---
+
+## Slajd 29 — Jedna aplikacija, više prozora
+
+Lijevo snimak početnog prozora (Alice, Bob i Eve otvoreni), desno tri kartice:
+
+- **Način rada** — bez napadača: samo uređaji; sa napadačem: dozvoljen i prozor
+  Eve (`--eve`).
+- **Prozori unutar aplikacije** — brzi start: Alice i Bob, ili Alice, Bob i Eve;
+  novi prozor: uloga, ime, RSA ključ; svaki prozor ima svoj ključ, port i folder.
+- **Na više računara** — svaki računar pokrene `doccrypt-app`; uređaji se sami
+  pronađu u lokalnoj mreži.
+
+Ispod: sve komande i opcije su i u aplikaciji (meni Pomoć → Komande i opcije).
+
+---
+
+## Slajd 30 — Aplikacija: pokretanje i testovi
+
+Gore tri broja: **489** testova, svi prolaze (437 + 52 za aplikaciju), **9 / 9**
+Evinih izmjena i replay napada odbijeno, **3** uloge (u jednoj aplikaciji ili na
+više računara). Dole lijevo komande, desno šta pokrivaju testovi:
+
+```bash
+doccrypt-app               # početni prozor
+doccrypt-app --eve         # sa napadačem
+doccrypt-app --demo --eve  # Alice, Bob i Eve
+doccrypt-app --name Bob    # odmah uređaj Bob
+--backend python|bitsliced|c    --key-size 3072    --port 47801
+--data-dir FOLDER          # FOLDER/<ime>
+```
+
+Testovi (`tests/test_app.py`, `tests/test_app_gui.py`): okviri protokola i
+odbijanje neispravnih poruka, slanje u oba smjera istovremeno, bez potvrde
+otisaka nema slanja ni otvaranja, svaka Evina izmjena i replay odbijeni, zamjena
+ključeva vidljiva u otiscima, prozori unutar aplikacije, način rada i opcije.
+
+Snimci ekrana na slajdovima 26–28 su iz pokretanja tri prozora na jednom računaru
+(Alice → Eve → Bob, RSA-2048), a na slajdu 29 iz početnog prozora.
+
+---
+
 ## Dodatak: kako pokrenuti za vrijeme prezentacije
 
 ```bash
@@ -599,7 +693,8 @@ source .venv/bin/activate
 doccrypt-demo                                        # cijeli tok + poređenje verzija
 DOCCRYPT_BACKEND=python doccrypt-demo --no-compare   # samo osnovna verzija
 doccrypt-benchmark --sizes 1KiB,1MiB --backends c   # brzi benchmark (~ pola minute)
-pytest -q                                            # 437 testova
+pytest -q                                            # 489 testova
+doccrypt-app --demo --eve                            # aplikacija: Alice, Bob i Eve odmah otvoreni
 ```
 
 Struktura kriptografskog dijela:

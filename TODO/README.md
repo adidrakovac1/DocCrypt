@@ -10,16 +10,17 @@ aplikacije: šta je urađeno, kako je urađeno i šta je još ostalo.
 | 1. Kriptografija | ✅ Urađeno — vlastita implementacija, **tri verzije** | `src/doccrypt/crypto/` |
 | 2. Fajlovi i serijalizacija | ✅ Urađeno | `src/doccrypt/files/` |
 | 3. Benchmark i izvještaji | ✅ Urađeno — `doccrypt-benchmark` (faze, veličine, CSV, izvještaj, grafikoni) | `src/doccrypt/benchmark/`, `src/doccrypt/reports/` |
-| 4. Testovi i sigurnosne provjere | ✅ 437 testova prolaze | `tests/` |
-| 5. Aplikacija | ⏳ **Sljedeći korak: desktop aplikacija** (postoji demo u terminalu) | `src/doccrypt/demo.py` |
-| 6. Prezentacija za vježbu | ✅ Urađeno | `TODO/PREZENTACIJA.md` (+ lokalni `.pptx`) |
+| 4. Testovi i sigurnosne provjere | ✅ 489 testova prolaze | `tests/` |
+| 5. Aplikacija | ✅ Desktop aplikacija `doccrypt-app` (početni prozor, uređaji i Eve kao prozori jedne aplikacije) i demo u terminalu; ostaje prikaz benchmarka u aplikaciji | `src/doccrypt/app/`, `src/doccrypt/demo.py` |
+| 6. Prezentacija za vježbu | ✅ Urađeno; dodani slajdovi 26–30 o aplikaciji | `TODO/PREZENTACIJA.md` (+ lokalni `.pptx`) |
 | 7. Pisani rad | ⏳ U pisanju | `izvjestaj/` (LaTeX, `acmsmall-submission.tex`) |
 
 **Sljedeće što radimo:**
 
-1. **Desktop aplikacija** — grafički interfejs u kom se pokazuje stvarno slanje i
-   prijem dokumenta (ključevi, odabir fajla, šifrovanje, prijem, provjera
-   potpisa, jasan prikaz greške kod izmijenjenog paketa).
+1. **Pisani rad** u `izvjestaj/`, uključujući opis desktop aplikacije i analizu
+   rezultata.
+2. Prikaz benchmark rezultata u aplikaciji (jedina neurađena stavka kategorije 5
+   vezana za aplikaciju).
 
 ---
 
@@ -431,7 +432,7 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
   `pip install -e ".[dev]"` → `pytest`, `cryptography`.)*
 
 > [!NOTE]
-> **Rezime — testovi** (437, svi prolaze; `pytest -q`)
+> **Rezime — testovi** (489, svi prolaze; `pytest -q`)
 >
 > | Fajl | Šta provjerava |
 > | --- | --- |
@@ -444,22 +445,37 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
 > | `test_benchmark.py` | faze i ponavljanja, sve verzije i referenca, statistika, CSV/izvještaj, grafikoni, komanda |
 > | `test_serialization.py`, `test_files.py`, `test_integration.py` | format paketa, fajlovi, tok preko fajlova |
 > | `test_demo.py` | demo prolazi, izvještaj, poređenje verzija, svaka verzija posebno, koraci numerisani bez rupa |
+> | `test_app_gui.py` | početni prozor, prozori unutar aplikacije, način rada, izbor foldera, relej, opcije komandne linije |
+> | `test_relay.py` | relej server: uparivanje po kodu sobe, slanje, isticanje/otkazivanje, nepošten server (izmjena odbijena) |
+> | `test_app.py` | aplikacija bez prozora: protokol, objave, slanje u oba smjera, potvrda otisaka, „zauzeto“, Evini napadi i replay, zamjena ključeva |
 
-## 5. Aplikacija i dokumentacija — sljedeći korak: desktop aplikacija
+## 5. Aplikacija i dokumentacija
 
 - [x] Dodati demonstracioni tok koji pokazuje odabranu implementaciju u Pythonu:
   uspješno slanje/prijem, round-trip provjeru i odbijanje izmijenjenog paketa.
   *(Urađeno: `doccrypt-demo` / `src/doccrypt/demo.py` — 9 napada, vremena po
   fazama, poređenje sve tri verzije i biblioteke, izvještaj u
   `demo-out/results/`; primjer ispisa u `docs/demo/izlaz.txt`.)*
-- [ ] **Desktop aplikacija** (GUI) kao glavni korisnički interfejs: generisanje
+- [x] **Desktop aplikacija** (GUI) kao glavni korisnički interfejs: generisanje
   i učitavanje ključeva, odabir dokumenta, šifrovanje/pakovanje za primaoca,
   prijem/dešifrovanje i provjera potpisa — sve kroz interfejs, bez ručnog
-  pozivanja internih funkcija.
-- [ ] U aplikaciji prikazati jasan ishod svake operacije i greške (npr. crveno
+  pozivanja internih funkcija. *(Urađeno: `doccrypt-app`, `src/doccrypt/app/` —
+  slanje između računara u lokalnoj mreži, pronalazak uređaja (UDP), poređenje
+  otisaka ključeva, ključ sačuvan/učitan pod lozinkom (PBES2), prozor napadača
+  Eve sa izmjenama paketa, replay napadom i zamjenom ključeva; 28 testova u
+  `tests/test_app.py`. Sve je jedna aplikacija: početni prozor bira način rada
+  (bez/sa napadačem) i otvara prozore uređaja i Eve; folder za čuvanje se bira
+  u aplikaciji; 9 testova u `tests/test_app_gui.py`; ilustrovano uputstvo u
+  `docs/app/DocCrypt-uputstvo-aplikacija.pdf`. Uređaji iz različitih mreža se
+  spajaju preko relej servera (`doccrypt-relay` ili „Pokreni server ovdje“,
+  kod sobe); 11 testova u `tests/test_relay.py`.)*
+- [x] U aplikaciji prikazati jasan ishod svake operacije i greške (npr. crveno
   upozorenje za izmijenjen paket ili pogrešan potpis); ne prikazivati niti
-  zapisivati privatne ključeve, lozinke ili sadržaj dokumenta.
-- [ ] Izbor verzije implementacije u aplikaciji i prikaz vremena po fazama.
+  zapisivati privatne ključeve, lozinke ili sadržaj dokumenta. *(Zeleno/crveno
+  po paketu, kod primaoca i pošiljaoca; prikazuju se samo imena, veličine,
+  vremena i SHA-256 otisci.)*
+- [x] Izbor verzije implementacije u aplikaciji i prikaz vremena po fazama.
+  *(Padajući meni i `--backend`; vremena po paketu u detaljima reda.)*
 - [ ] Prikazati benchmark rezultate (iz kategorije 3) u aplikaciji ili
   izvještaju: vremena po fazama za više veličina dokumenata, grafikon i sažetak.
   *(Djelimično: grafikoni i tabele su u `README.md` i `docs/benchmark/`; ostaje
@@ -468,8 +484,10 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
   uzoraka, uočene razlike i ograničenja; ne predstavljati benchmark kao dokaz
   sigurnosti. *(Djelimično: mjerni uslovi, kratka analiza i poređenje sa
   literaturom su u `README.md`; ostaje detaljna analiza u pisanom izvještaju.)*
-- [ ] Definisati kako se javni ključ pošiljaoca potvrđuje primaocu (npr.
-  pouzdan registar ili out-of-band provjera otiska ključa).
+- [x] Definisati kako se javni ključ pošiljaoca potvrđuje primaocu (npr.
+  pouzdan registar ili out-of-band provjera otiska ključa). *(U aplikaciji:
+  otisci se porede naglas i obje strane ih moraju potvrditi prije slanja; Eve u
+  načinu „zamjena ključeva“ pokazuje šta se desi ako se to preskoči.)*
 - [ ] Dodati primjere/fixture fajlove koji ne sadrže stvarne privatne ključeve,
   lozinke ni osjetljive dokumente.
 - [ ] Definisati politiku za logove i izvještaje: ne bilježiti sadržaj
@@ -480,7 +498,7 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
   komande, format paketa, verzije implementacije, očekivane greške i
   ograničenja u `README.md`.
 - [x] Ažurirati `README.md` i dokumentaciju za benchmark.
-- [ ] Ažurirati `README.md` i dokumentaciju kada se dovrši desktop aplikacija.
+- [x] Ažurirati `README.md` i dokumentaciju kada se dovrši desktop aplikacija.
 
 ## 6. Prezentacija za vježbu
 
@@ -530,7 +548,8 @@ Rad o onome što smo implementirali piše se u folderu `izvjestaj/` (LaTeX, ACM
 ```bash
 source .venv/bin/activate
 pip install -e ".[dev]"                              # gradi i C verziju ako postoji kompajler
-pytest -q                                            # 437 testova
+pytest -q                                            # 489 testova
+doccrypt-app                                         # desktop aplikacija (sa napadačem: --eve)
 doccrypt-demo                                        # tok, 9 napada, poređenje verzija
 DOCCRYPT_BACKEND=python doccrypt-demo --no-compare   # samo osnovna verzija
 doccrypt-benchmark                                   # faze i veličine -> CSV, izvještaj, grafikoni
