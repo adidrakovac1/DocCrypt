@@ -218,7 +218,12 @@ class Interceptor:
             _send_quietly(side.conn, message)
 
     def name(self, side: str) -> str:
-        return self.sides[side].name if side in self.sides else "?"
+        current = self.sides.get(side)
+        if current is None:
+            return "?"
+        if current.name and current.name != "?":
+            return current.name
+        return f"{current.conn.address[0]}:{current.conn.address[1]}"
 
     # --- What passes through ---------------------------------------------------
 

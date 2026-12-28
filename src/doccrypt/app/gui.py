@@ -336,9 +336,12 @@ class PeerApp(Base):
 
         log = ttk.LabelFrame(self.root, text="Poslano i primljeno", padding=8)
         log.pack(fill="both", expand=True, padx=14, pady=(8, 14))
+        split = ttk.PanedWindow(log, orient="vertical")
+        split.pack(fill="both", expand=True)
+        table = ttk.Frame(split)
         cols = (("time", "Vrijeme", 70), ("dir", "Smjer", 150), ("file", "Dokument", 230),
                 ("size", "Veličina", 80), ("result", "Ishod", 360))
-        self.log = ttk.Treeview(log, columns=[c[0] for c in cols], show="headings", height=8)
+        self.log = ttk.Treeview(table, columns=[c[0] for c in cols], show="headings", height=7)
         for col, text, width in cols:
             self.log.heading(col, text=text)
             self.log.column(col, width=width, anchor="w")
@@ -346,9 +349,15 @@ class PeerApp(Base):
             self.log.tag_configure(tag, background=color, foreground=INK)
         self.log.pack(fill="both", expand=True)
         self.log.bind("<<TreeviewSelect>>", self.show_details)
-        self.details = tk.Text(log, height=7, font=("Menlo", 11), relief="flat",
-                               background="#f6f7f9", foreground=INK, state="disabled")
-        self.details.pack(fill="x", pady=(6, 0))
+        split.add(table, weight=3)
+        details_box = ttk.LabelFrame(split, text="Detalji o paketu (klik na red iznad)", padding=6)
+        self.details = tk.Text(details_box, height=11, font=("Menlo", 13), relief="flat",
+                               background="#f6f7f9", foreground=INK, state="disabled", wrap="word")
+        scroll = ttk.Scrollbar(details_box, orient="vertical", command=self.details.yview)
+        self.details.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.details.pack(side="left", fill="both", expand=True)
+        split.add(details_box, weight=2)
 
     def _build_relay(self, parent: tk.Widget) -> ttk.Frame:
         box = ttk.Frame(parent, padding=10)
@@ -711,6 +720,7 @@ class EveApp(Base):
         root.minsize(980, 640)
         self.armed = False
         self.stolen: dict[str, str] = {}
+        self.packet_details_by_id: dict[str, str] = {}
         self._build()
         port = self.interceptor.start()
         self.show_address(port)
@@ -766,8 +776,10 @@ class EveApp(Base):
                                wraplength=480, justify="left")
         self.status.pack(fill="x", pady=(6, 0))
 
-        packets = ttk.LabelFrame(self.root, text="Presretnuti paketi", padding=8)
-        packets.pack(fill="both", expand=True, padx=14, pady=(10, 0))
+        bottom = ttk.PanedWindow(self.root, orient="vertical")
+        bottom.pack(fill="both", expand=True, padx=14, pady=(10, 14))
+
+        packets = ttk.LabelFrame(bottom, text="Presretnuti paketi", padding=8)
         cols = (("time", "Vrijeme", 70), ("dir", "Smjer", 220), ("size", "Šifrat", 90),
                 ("state", "Stanje", 470))
         self.items = ttk.Treeview(packets, columns=[c[0] for c in cols], show="headings", height=6)
@@ -776,7 +788,8 @@ class EveApp(Base):
             self.items.column(col, width=width, anchor="w")
         for tag, color in BG.items():
             self.items.tag_configure(tag, background=color, foreground=INK)
-        self.items.pack(fill="both", expand=True)
+        self.items.pack(fill="x")
+        self.items.bind("<<TreeviewSelect>>", self.show_packet)
         actions = ttk.Frame(packets)
         actions.pack(fill="x", pady=(6, 0))
         for i, (action, label) in enumerate(ACTIONS.items()):
@@ -784,12 +797,25 @@ class EveApp(Base):
                 row=i // 6, column=i % 6, sticky="ew", padx=2, pady=2)
         for c in range(6):
             actions.columnconfigure(c, weight=1)
+        pdet = ttk.LabelFrame(packets, text="Detalji paketa (klik na red iznad)", padding=6)
+        pdet.pack(fill="both", expand=True, pady=(8, 0))
+        self.packet_details = tk.Text(pdet, height=7, font=("Menlo", 13), relief="flat",
+                                      background="#f9f3f3", foreground=INK, state="disabled",
+                                      wrap="word")
+        pscroll = ttk.Scrollbar(pdet, orient="vertical", command=self.packet_details.yview)
+        self.packet_details.configure(yscrollcommand=pscroll.set)
+        pscroll.pack(side="right", fill="y")
+        self.packet_details.pack(side="left", fill="both", expand=True)
+        bottom.add(packets, weight=3)
 
-        seen = ttk.LabelFrame(self.root, text="Šta Eve vidi", padding=8)
-        seen.pack(fill="both", expand=True, padx=14, pady=(8, 14))
-        self.seen = tk.Text(seen, height=9, font=("Menlo", 11), relief="flat",
+        seen = ttk.LabelFrame(bottom, text="Šta Eve vidi", padding=8)
+        self.seen = tk.Text(seen, height=8, font=("Menlo", 12), relief="flat",
                             background="#f9f3f3", foreground=INK, state="disabled", wrap="word")
-        self.seen.pack(fill="both", expand=True)
+        sscroll = ttk.Scrollbar(seen, orient="vertical", command=self.seen.yview)
+        self.seen.configure(yscrollcommand=sscroll.set)
+        sscroll.pack(side="right", fill="y")
+        self.seen.pack(side="left", fill="both", expand=True)
+        bottom.add(seen, weight=2)
 
     def _folder_label(self) -> None:
         self.folder_menu.entryconfig(0, label=f"Otvori {short_path(self.interceptor.stolen_dir)}")
@@ -817,6 +843,20 @@ class EveApp(Base):
 
     def set_status(self, text: str, color: str) -> None:
         self.status.config(text=text, fg=color)
+
+    def show_packet(self, _event: object = None) -> None:
+        selection = self.items.selection()
+        text = self.packet_details_by_id.get(selection[0], "") if selection else ""
+        self.packet_details.config(state="normal")
+        self.packet_details.delete("1.0", "end")
+        self.packet_details.insert("1.0", text)
+        self.packet_details.config(state="disabled")
+
+    def _packet_detail(self, id: str, text: str) -> None:
+        self.packet_details_by_id[id] = self.packet_details_by_id.get(id, "") + text
+        selection = self.items.selection()
+        if selection and selection[0] == id:
+            self.show_packet()
 
     # --- Trap ------------------------------------------------------------------------
 
@@ -920,11 +960,16 @@ class EveApp(Base):
             time.strftime("%H:%M:%S"), f"{source} → {target}", human(size), state))
         self.say(f"Paket {source} → {target}: šifrat {human(size)}, nonce {nonce}, "
                  f"SHA-256(šifrat) {ciphertext_sha256[:16]}…  Sadržaj i ime fajla: nečitljivi.")
+        self._packet_detail(id, f"{source} → {target}\nŠifrat: {human(size)}\nnonce: {nonce}\n"
+                            f"SHA-256(šifrat): {ciphertext_sha256}\n"
+                            f"Sadržaj i ime fajla: nečitljivi (šifrovano).\n")
 
     def on_decrypted(self, id: str, filename: str, size: int, sha256: str, path: str,
                      source: str) -> None:
         self.say(f"!!! Eve je DEŠIFROVALA dokument od „{source}“: {filename} ({human(size)}), "
                  f"SHA-256 {sha256[:16]}…, sačuvan u {path}")
+        self._packet_detail(id, f"DEŠIFROVANO: {filename} ({human(size)})\nSHA-256: {sha256}\n"
+                            f"Sačuvano: {path}\n")
         self.stolen[id] = filename
         if self.items.exists(id):
             values = list(self.items.item(id, "values"))
@@ -933,6 +978,7 @@ class EveApp(Base):
 
     def on_action(self, id: str, action: str, summary: str, new_id: str | None) -> None:
         self.say(summary)
+        self._packet_detail(id, summary + "\n")
         if self.items.exists(id):
             values = list(self.items.item(id, "values"))
             if action == "replay":
@@ -947,6 +993,8 @@ class EveApp(Base):
         accepted = status == "accepted"
         verdict = "PRIHVATIO" if accepted else f"ODBIO ({reason})"
         self.say(f"„{by}“ je {verdict} paket" + (f" [{action}]" if action else ""))
+        self._packet_detail(id, f"Odgovor: „{by}“ je {verdict} paket"
+                            + (f" [{action}]" if action else "") + "\n")
         if self.items.exists(id):
             values = list(self.items.item(id, "values"))
             values[3] = f"{values[3]} → {'prihvaćen' if accepted else 'ODBIJEN'}"
