@@ -255,9 +255,14 @@ class Discovery:
         key = device.instance
         with self._lock:
             old = self._devices.get(key)
-            # The same announcement may arrive over the LAN, Tailscale and
-            # loopback; keep the best address for as long as it is heard from.
-            if (old is not None and _rank(host) < _rank(old.host)
+            # The same device may be heard over the LAN, Tailscale and loopback
+            # at once; keep the best address while it is still heard from. Only
+            # when the port and fingerprint match is it the same endpoint seen
+            # by another route -- a different port (e.g. Eve borrowing an
+            # instance id to hide a target) must still take the row over.
+            same_endpoint = old is not None and (old.port, old.fingerprint) == (
+                device.port, device.fingerprint)
+            if (same_endpoint and _rank(host) < _rank(old.host)
                     and now - self._host_seen[key] <= EXPIRY):
                 device = Device(device.instance, device.name, old.host,
                                 device.port, device.fingerprint, device.last_seen)

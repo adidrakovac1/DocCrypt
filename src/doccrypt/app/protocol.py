@@ -11,6 +11,7 @@ bytes of UTF-8 JSON (an object with a ``type`` field). Messages:
               ``doccrypt-package`` object from :mod:`doccrypt.files.serialization`).
 ``receipt``   ``id``, ``status`` (one of :data:`RECEIPT_STATUSES`), ``reason``.
 ``busy``      The other side already has a connection.
+``declined``  The other side declined (or silenced) this connection request.
 
 Through a relay server (:mod:`doccrypt.app.relay`) a device first sends
 ``join`` (``room``, ``protocol``); the server answers ``waiting`` (``room``)
@@ -108,6 +109,7 @@ _FIELDS: dict[str, dict[str, type]] = {
     "document": {"id": str, "package": dict},
     "receipt": {"id": str, "status": str, "reason": str},
     "busy": {},
+    "declined": {},
     # Relay server only (before the two devices are paired).
     "join": {"room": str, "protocol": str},
     "waiting": {"room": str},

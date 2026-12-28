@@ -246,8 +246,9 @@ class PeerApp(Base):
                  home: Home | None = None) -> None:
         super().__init__(root, name, key_size)
         self.home = home
-        self.peer = Peer(name, data_dir, self.post, port=port)
+        self.peer = Peer(name, data_dir, self.post, port=port, approve_incoming=True)
         self.rows: dict[str, dict[str, Any]] = {}
+        self._request_windows: dict[str, tk.Toplevel] = {}
         root.title(f"DocCrypt — {name}")
         root.geometry("1180x780")
         root.minsize(980, 640)
@@ -587,6 +588,53 @@ class PeerApp(Base):
             button.config(state="normal")
         self.update_session_status()
         self.log_banner(f"Povezano sa „{name}“. Uporedite otiske naglas prije slanja.", "wait")
+
+    def on_connection_request(self, id: str, address: str, host: str) -> None:
+        win = tk.Toplevel(self.root)
+        win.title("Zahtjev za spajanje")
+        win.transient(self.root)
+        win.resizable(False, False)
+        frame = ttk.Frame(win, padding=16)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text="Zahtjev za spajanje",
+                  font=("Helvetica", 15, "bold")).pack(anchor="w")
+        ttk.Label(frame, wraplength=380, text=(
+            f"Uređaj sa adrese {address} želi da se spoji.")).pack(anchor="w", pady=(6, 0))
+        ttk.Label(frame, foreground=GREY, wraplength=380, text=(
+            "Ime i otisak ključa se vide tek nakon spajanja i ništa ne dokazuju, pa ovdje "
+            "piše samo adresa. Otiske uporedite naglas poslije.")).pack(anchor="w", pady=(4, 10))
+
+        def answer(accept: bool, mute: float = 0.0) -> None:
+            self.in_background(self.peer.answer_request, id, accept, mute)
+            self._close_request(id)
+            if accept:
+                self.log_banner(f"Zahtjev sa {host} je prihvaćen.", "wait")
+            elif mute:
+                self.log_banner(f"Zahtjev sa {host} je odbijen i utišan {int(mute)} min.", "info")
+            else:
+                self.log_banner(f"Zahtjev sa {host} je odbijen.", "info")
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(anchor="e")
+        ttk.Button(buttons, text="Prihvati", command=lambda: answer(True)).pack(side="left")
+        ttk.Button(buttons, text="Odbij", command=lambda: answer(False)).pack(side="left", padx=6)
+        ttk.Button(buttons, text="Odbij i utišaj 10 min",
+                   command=lambda: answer(False, 10)).pack(side="left")
+        win.protocol("WM_DELETE_WINDOW", lambda: answer(False))
+        self._request_windows[id] = win
+        self.log_banner(f"Zahtjev za spajanje sa {address} — odobrite ili odbijte.", "wait")
+
+    def on_request_expired(self, id: str, host: str) -> None:
+        self._close_request(id)
+        self.log_banner(f"Zahtjev sa {host} je istekao bez odgovora.", "info")
+
+    def _close_request(self, id: str) -> None:
+        win = self._request_windows.pop(id, None)
+        if win is not None:
+            try:
+                win.destroy()
+            except tk.TclError:
+                pass
 
     def on_peer_verified(self, name: str) -> None:
         self.update_session_status()

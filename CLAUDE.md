@@ -12,7 +12,7 @@ pisani rad (LaTeX, ACM `acmart`) u `izvjestaj/acmsmall-submission.tex`.
 ```bash
 source .venv/bin/activate
 pip install -e ".[dev]"            # ponovo nakon izmjene _cfast.c
-pytest -q                          # 493 testova, ~25 s
+pytest -q                          # 498 testova, ~25 s
 pytest -q tests/test_hybrid.py     # samo jedan modul
 doccrypt-demo [--backend python|bitsliced|c] [--no-compare] [--size 5MiB]
 doccrypt-benchmark [--sizes 1KiB,1MiB] [--backends c] [--keygen]   # -> demo-out/benchmark/

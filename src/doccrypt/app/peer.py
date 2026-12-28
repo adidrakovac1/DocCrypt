@@ -11,9 +11,13 @@ refuses a package it has already accepted once (a replay), so the same
 package cannot be delivered twice.
 
 Events are reported through ``on_event(kind, **data)``, called from
-background threads. Kinds: ``keys``, ``connected``, ``peer_verified``,
-``disconnected``, ``sent``, ``send_failed``, ``receipt``, ``received``,
-``rejected``, ``error``. They carry names, sizes, SHA-256 fingerprints and
+background threads. Kinds: ``keys``, ``connection_request``,
+``request_expired``, ``connected``, ``peer_verified``, ``disconnected``,
+``sent``, ``send_failed``, ``receipt``, ``received``, ``rejected``, ``error``.
+
+When ``approve_incoming`` is set, an incoming connection is held until the user
+answers it (:meth:`Peer.answer_request`); the user may also silence further
+requests from that address for a while. They carry names, sizes, SHA-256 fingerprints and
 timings, never keys or document contents.
 """
 
@@ -51,6 +55,9 @@ from doccrypt.app import protocol
 from doccrypt.app.protocol import ProtocolError
 
 EventHandler = Callable[..., None]
+
+#: An unanswered connection request is declined automatically after this long.
+REQUEST_TIMEOUT = 45.0
 
 REASONS = {
     "unverified": "otisci ključeva još nisu potvrđeni; paket nije otvaran",
@@ -155,6 +162,16 @@ def listen(host: str, port: int) -> socket.socket:
 
 
 @dataclass
+class _PendingRequest:
+    """An incoming connection waiting for the user to accept or decline it."""
+    id: str
+    conn: Connection
+    host: str
+    created_at: float
+    timer: threading.Timer | None = None
+
+
+@dataclass
 class Session:
     conn: Connection
     outgoing: bool
@@ -178,6 +195,7 @@ class Peer:
         port: int = protocol.DEFAULT_PORT,
         host: str = "0.0.0.0",
         private_key: RSAPrivateKey | None = None,
+        approve_incoming: bool = False,
     ) -> None:
         self.name = protocol.clean_name(name)
         self.data_dir = Path(data_dir)
@@ -190,6 +208,11 @@ class Peer:
         self.private_key: RSAPrivateKey | None = None
         self.public_key: RSAPublicKey | None = None
         self.session: Session | None = None
+        #: Hold each incoming connection for the user's decision.
+        self._approve_incoming = approve_incoming
+        self._pending_request: _PendingRequest | None = None
+        #: Address -> monotonic time until which its requests are declined silently.
+        self._muted: dict[str, float] = {}
         self._lock = threading.Lock()
         self._seen = SeenPackages(self.data_dir / "primljeni-paketi.txt")
         self._receiver = ThreadPoolExecutor(max_workers=1, thread_name_prefix="receive")
@@ -230,6 +253,7 @@ class Peer:
         if self._server is not None:
             self._server.close()
         self.cancel_relay()
+        self._drop_pending()
         self.disconnect()
         self._receiver.shutdown(wait=False)
 
@@ -240,7 +264,75 @@ class Peer:
                 sock, address = self._server.accept()
             except OSError:
                 return
-            self._attach(Connection(sock, address), outgoing=False)
+            self._incoming(Connection(sock, address))
+
+    def _incoming(self, conn: Connection) -> None:
+        """Handle a new incoming connection: gate it when asked, else attach."""
+        host = conn.address[0]
+        now = time.monotonic()
+        busy = False
+        with self._lock:
+            muted = self._muted.get(host, 0.0) > now
+            if not muted and self._approve_incoming:
+                busy = (self.session is not None or self.private_key is None
+                        or self._pending_request is not None)
+                if not busy:
+                    request = _PendingRequest(uuid.uuid4().hex, conn, host, now)
+                    self._pending_request = request
+        if muted:
+            self._decline(conn)
+            return
+        if not self._approve_incoming:
+            self._attach(conn, outgoing=False)
+            return
+        if busy:
+            self._decline(conn)
+            return
+        request.timer = threading.Timer(REQUEST_TIMEOUT, self._expire_request, args=(request.id,))
+        request.timer.daemon = True
+        request.timer.start()
+        self._emit("connection_request", id=request.id, address=conn.label, host=host)
+
+    def answer_request(self, request_id: str, accept: bool, mute_minutes: float = 0.0) -> bool:
+        """Accept or decline a pending request; optionally silence the address."""
+        with self._lock:
+            request = self._pending_request
+            if request is None or request.id != request_id:
+                return False
+            self._pending_request = None
+            if not accept and mute_minutes > 0:
+                self._muted[request.host] = time.monotonic() + mute_minutes * 60
+        if request.timer is not None:
+            request.timer.cancel()
+        if accept:
+            self._attach(request.conn, outgoing=False)
+        else:
+            self._decline(request.conn)
+        return True
+
+    def _expire_request(self, request_id: str) -> None:
+        with self._lock:
+            request = self._pending_request
+            if request is None or request.id != request_id:
+                return
+            self._pending_request = None
+        self._decline(request.conn)
+        self._emit("request_expired", id=request_id, host=request.host)
+
+    def _drop_pending(self) -> None:
+        with self._lock:
+            request, self._pending_request = self._pending_request, None
+        if request is not None:
+            if request.timer is not None:
+                request.timer.cancel()
+            request.conn.close()
+
+    def _decline(self, conn: Connection) -> None:
+        try:
+            conn.send({"type": "declined"})
+        except OSError:
+            pass
+        conn.close()
 
     def connect(self, host: str, port: int) -> None:
         if self.private_key is None:
@@ -383,12 +475,16 @@ class Peer:
                 reason = f"greška mreže: {exc}"
         except _Busy:
             reason = "uređaj je zauzet (već ima vezu)"
+        except _Declined:
+            reason = "druga strana je odbila zahtjev za spajanje"
         self._end(session, reason)
 
     def _dispatch(self, session: Session, message: dict[str, Any]) -> None:
         kind = message["type"]
         if kind == "busy":
             raise _Busy
+        if kind == "declined":
+            raise _Declined
         if kind == "hello":
             if session.peer_key is not None:
                 raise ProtocolError("second hello")
@@ -526,6 +622,10 @@ class Peer:
 
 
 class _Busy(Exception):
+    pass
+
+
+class _Declined(Exception):
     pass
 
 

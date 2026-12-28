@@ -53,10 +53,10 @@ class Events:
             self.seen.append((got_kind, data))
 
 
-def make_peer(name, keys, tmp_path):
+def make_peer(name, keys, tmp_path, **kwargs):
     events = Events()
     peer = Peer(name, tmp_path / name, events, port=0, host="127.0.0.1",
-                private_key=keys[0])
+                private_key=keys[0], **kwargs)
     peer.start()
     return peer, events
 
@@ -408,3 +408,85 @@ def test_direct_announcement_reaches_every_window():
     finally:
         for window in windows:
             window.stop()
+
+
+# --- Approving incoming connections ----------------------------------------------
+
+
+def test_incoming_connection_waits_for_approval(sender_keys, recipient_keys, tmp_path):
+    alice, alice_events = make_peer("Alice", sender_keys, tmp_path)
+    bob, bob_events = make_peer("Bob", recipient_keys, tmp_path, approve_incoming=True)
+    try:
+        alice.connect("127.0.0.1", bob.port)
+        request = bob_events.wait("connection_request")
+        assert request["host"] == "127.0.0.1"
+        assert bob.session is None  # nothing happens until Bob answers
+        assert bob.answer_request(request["id"], True) is True
+        assert alice_events.wait("connected")["name"] == "Bob"
+        assert bob_events.wait("connected")["name"] == "Alice"
+    finally:
+        alice.stop()
+        bob.stop()
+
+
+def test_declined_request_tells_the_sender_and_opens_no_session(sender_keys, recipient_keys,
+                                                                tmp_path):
+    alice, alice_events = make_peer("Alice", sender_keys, tmp_path)
+    bob, bob_events = make_peer("Bob", recipient_keys, tmp_path, approve_incoming=True)
+    try:
+        alice.connect("127.0.0.1", bob.port)
+        request = bob_events.wait("connection_request")
+        bob.answer_request(request["id"], False)
+        assert "odbila" in alice_events.wait("disconnected")["reason"]
+        assert bob.session is None and bob._pending_request is None
+    finally:
+        alice.stop()
+        bob.stop()
+
+
+def test_muting_declines_further_requests_until_it_expires(sender_keys, recipient_keys, tmp_path):
+    alice, alice_events = make_peer("Alice", sender_keys, tmp_path)
+    bob, bob_events = make_peer("Bob", recipient_keys, tmp_path, approve_incoming=True)
+    try:
+        alice.connect("127.0.0.1", bob.port)
+        bob.answer_request(bob_events.wait("connection_request")["id"], False, mute_minutes=10)
+        alice_events.wait("disconnected")
+
+        alice.connect("127.0.0.1", bob.port)  # muted: declined without bothering Bob
+        alice_events.wait("disconnected")
+        assert bob.session is None and bob._pending_request is None  # no request raised
+
+        bob._muted["127.0.0.1"] = 0.0  # mute expired
+        alice.connect("127.0.0.1", bob.port)
+        assert bob_events.wait("connection_request")["host"] == "127.0.0.1"
+    finally:
+        alice.stop()
+        bob.stop()
+
+
+def test_unanswered_request_expires(monkeypatch, sender_keys, recipient_keys, tmp_path):
+    monkeypatch.setattr("doccrypt.app.peer.REQUEST_TIMEOUT", 0.3)
+    alice, alice_events = make_peer("Alice", sender_keys, tmp_path)
+    bob, bob_events = make_peer("Bob", recipient_keys, tmp_path, approve_incoming=True)
+    try:
+        alice.connect("127.0.0.1", bob.port)
+        request = bob_events.wait("connection_request")
+        assert bob_events.wait("request_expired")["id"] == request["id"]
+        assert bob.session is None and bob._pending_request is None
+        assert "odbila" in alice_events.wait("disconnected")["reason"]
+    finally:
+        alice.stop()
+        bob.stop()
+
+
+def test_eve_hiding_a_target_wins_the_row_from_a_worse_address():
+    # The real target is heard over Tailscale (rank 1); Eve borrows its instance
+    # id but announces her own port from loopback (rank 0). Her announcement must
+    # still take the row over -- the address-preference is only for one device.
+    disco = Discovery("me")
+    target = encode_announcement("bob-id", "Bob", 47801, "FP")
+    eve = encode_announcement("bob-id", "Bob", 59000, "FP")
+    disco._heard(target, "100.94.194.92")
+    assert [(d.host, d.port) for d in disco.devices()] == [("100.94.194.92", 47801)]
+    disco._heard(eve, "127.0.0.1")
+    assert [(d.host, d.port) for d in disco.devices()] == [("127.0.0.1", 59000)]

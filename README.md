@@ -18,7 +18,7 @@ bajt-identične rezultate, a razlikuju se po brzini. Biblioteka `cryptography`
 | Kriptografija (`crypto/`) | ✅ Vlastita implementacija, tri verzije, testirano |
 | Fajlovi i serijalizacija (`files/`) | ✅ Implementirano i testirano |
 | Demo u terminalu (`doccrypt-demo`) | ✅ Slanje/prijem, 9 napada, poređenje verzija, izvještaj |
-| Testovi (`tests/`) | ✅ 493 testova, svi prolaze |
+| Testovi (`tests/`) | ✅ 498 testova, svi prolaze |
 | Benchmark i izvještaji (`benchmark/`, `reports/`) | ✅ `doccrypt-benchmark`: šest faza i hibrid po veličini, sve verzije + OpenSSL, CSV, izvještaj, grafikoni |
 | Desktop aplikacija (`doccrypt-app`) | ✅ Početni prozor, prozori uređaja i napadača (Eve) unutar jedne aplikacije, slanje između računara, provjera otisaka ključeva |
 | Pisani rad (`izvjestaj/`) | ⏳ U pisanju (LaTeX, ACM šablon `acmart`) |
@@ -33,7 +33,7 @@ Pisani rad o implementaciji i rezultatima: [`izvjestaj/acmsmall-submission.tex`]
 git clone <url-repozitorija> doccrypt && cd doccrypt
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"            # gradi i C verziju ako postoji C kompajler
-pytest -q                          # 493 testova
+pytest -q                          # 498 testova
 doccrypt-demo                      # slanje/prijem, napadi, poređenje verzija
 doccrypt-benchmark                 # brzine po fazama i veličinama -> CSV, izvještaj, grafikoni
 doccrypt-app                       # desktop aplikacija, početni prozor (treba Tk, vidi Instalacija)
@@ -160,11 +160,11 @@ pytest -q
 python -c "from doccrypt.crypto.primitives import backend; print(backend.available(), backend.current())"
 ```
 
-Svi testovi treba da prođu (493; bez C kompajlera 469 prođe, a 23 testa za C
+Svi testovi treba da prođu (498; bez C kompajlera 474 prođe, a 23 testa za C
 verziju se preskaču; bez ekrana, npr. na serveru, preskaču se i 5 testova prozora). Druga komanda ispisuje dostupne verzije i aktivnu, npr.
 `['python', 'bitsliced', 'c'] c`. Ako se mijenja `_cfast.c`, ponovo pokreni
 `pip install -e .`. Na Windowsu se još 2 testa POSIX dozvola fajlova preskaču
-(491 prođe sa C kompajlerom, 467 bez njega).
+(496 prođe sa C kompajlerom, 472 bez njega).
 
 ### Pisani rad u PDF (`izvjestaj/`, opcionalno)
 
@@ -582,8 +582,10 @@ Tok:
 1. **Pronalazak**: svaki uređaj u mreži objavljuje (UDP, port 47800) ime, TCP
    port i otisak ključa. Objava ništa ne dokazuje, jer bilo ko može objaviti
    bilo šta. Adresa se može unijeti i ručno (`IP:port`).
-2. **Spajanje**: TCP veza (default port 47801); obje strane odmah pošalju svoj
-   javni ključ.
+2. **Spajanje**: TCP veza (default port 47801). Kad se neko spoji, uređaj pita
+   korisnika da **prihvati ili odbije** zahtjev; odbijanje može i **utišati** tu
+   adresu na 10 minuta (dalji zahtjevi s nje se tiho odbijaju, a bez odgovora
+   zahtjev istekne). Tek po prihvatanju obje strane pošalju svoj javni ključ.
 3. **Otisci naglas**: korisnici uporede otiske ključeva (prvih 96 bita SHA-256
    javnog ključa) i potvrde ih. Slanje je dozvoljeno tek kad potvrde **obje**
    strane, a paket stigao prije toga se odbija i ne otvara se. Ovo je način na
@@ -836,7 +838,7 @@ kriptografije se prosljeđuju.
 
 ## Testovi
 
-`pytest -q` — 493 testova:
+`pytest -q` — 498 testova:
 
 | Fajl | Šta provjerava |
 | --- | --- |
@@ -852,7 +854,7 @@ kriptografije se prosljeđuju.
 | `test_benchmark.py` | mjerenje faza i ponavljanja, sve verzije i referenca, preskakanje osnovne verzije, statistika (medijana, p10, p90), CSV i izvještaj bez sadržaja dokumenta, grafikoni (PNG + PDF) i poređenje sa literaturom, komanda `doccrypt-benchmark` |
 | `test_app_gui.py` | početni prozor: prozori unutar aplikacije, način rada (Eve samo sa napadačem), zajednička verzija implementacije, izabrani folder, spajanje preko releja pokrenutog u aplikaciji, opcije komandne linije |
 | `test_relay.py` | relej server: kodovi soba, uparivanje i slanje u oba smjera, različite sobe se ne spajaju, isticanje i otkazivanje čekanja, nepošten server koji mijenja pakete (primalac odbija), zauzet port |
-| `test_app.py` | aplikacija bez prozora: okviri protokola i neispravne poruke, objave u mreži i preko Tailscalea, slanje u oba smjera istovremeno, bez potvrde otisaka nema slanja, druga veza dobija „zauzeto“, svaki Evin napad i replay odbijeni, zamjena ključeva vidljiva u otiscima |
+| `test_app.py` | aplikacija bez prozora: okviri protokola i neispravne poruke, objave u mreži i preko Tailscalea, slanje u oba smjera istovremeno, dolazni zahtjev se odobrava, odbija, utišava ili istekne, bez potvrde otisaka nema slanja, druga veza dobija „zauzeto“, svaki Evin napad i replay odbijeni, zamjena ključeva vidljiva u otiscima |
 
 ## Struktura projekta
 
@@ -917,7 +919,7 @@ doccrypt/
 │   ├── summary.txt         # medijana i p10–p90 po fazi i verziji
 │   ├── samples.csv         # sva pojedinačna mjerenja
 │   └── literatura/         # poređenje sa radovima: literature-*.png, izvještaji i mjerenja
-└── tests/                  # 493 testova
+└── tests/                  # 498 testova
     ├── conftest.py         # zajednički ključevi i dokument
     ├── test_*.py           # po modulu (vidi odjeljak Testovi)
     ├── test_benchmark.py   # benchmark, izvještaji, grafikoni, komanda
