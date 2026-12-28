@@ -663,7 +663,7 @@ Ispod: sve komande i opcije su i u aplikaciji (meni Pomoć → Komande i opcije)
 
 ## Slajd 30 — Aplikacija: pokretanje i testovi
 
-Gore tri broja: **489** testova, svi prolaze (437 + 52 za aplikaciju), **9 / 9**
+Gore tri broja: **490** testova, svi prolaze (437 + 53 za aplikaciju), **9 / 9**
 Evinih izmjena i replay napada odbijeno, **3** uloge (u jednoj aplikaciji ili na
 više računara). Dole lijevo komande, desno šta pokrivaju testovi:
 
@@ -693,7 +693,7 @@ source .venv/bin/activate
 doccrypt-demo                                        # cijeli tok + poređenje verzija
 DOCCRYPT_BACKEND=python doccrypt-demo --no-compare   # samo osnovna verzija
 doccrypt-benchmark --sizes 1KiB,1MiB --backends c   # brzi benchmark (~ pola minute)
-pytest -q                                            # 489 testova
+pytest -q                                            # 490 testova
 doccrypt-app --demo --eve                            # aplikacija: Alice, Bob i Eve odmah otvoreni
 ```
 

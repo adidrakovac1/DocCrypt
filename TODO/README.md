@@ -10,7 +10,7 @@ aplikacije: šta je urađeno, kako je urađeno i šta je još ostalo.
 | 1. Kriptografija | ✅ Urađeno — vlastita implementacija, **tri verzije** | `src/doccrypt/crypto/` |
 | 2. Fajlovi i serijalizacija | ✅ Urađeno | `src/doccrypt/files/` |
 | 3. Benchmark i izvještaji | ✅ Urađeno — `doccrypt-benchmark` (faze, veličine, CSV, izvještaj, grafikoni) | `src/doccrypt/benchmark/`, `src/doccrypt/reports/` |
-| 4. Testovi i sigurnosne provjere | ✅ 489 testova prolaze | `tests/` |
+| 4. Testovi i sigurnosne provjere | ✅ 490 testova prolaze | `tests/` |
 | 5. Aplikacija | ✅ Desktop aplikacija `doccrypt-app` (početni prozor, uređaji i Eve kao prozori jedne aplikacije) i demo u terminalu; ostaje prikaz benchmarka u aplikaciji | `src/doccrypt/app/`, `src/doccrypt/demo.py` |
 | 6. Prezentacija za vježbu | ✅ Urađeno; dodani slajdovi 26–30 o aplikaciji | `TODO/PREZENTACIJA.md` (+ lokalni `.pptx`) |
 | 7. Pisani rad | ⏳ U pisanju | `izvjestaj/` (LaTeX, `acmsmall-submission.tex`) |
@@ -432,7 +432,7 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
   `pip install -e ".[dev]"` → `pytest`, `cryptography`.)*
 
 > [!NOTE]
-> **Rezime — testovi** (489, svi prolaze; `pytest -q`)
+> **Rezime — testovi** (490, svi prolaze; `pytest -q`)
 >
 > | Fajl | Šta provjerava |
 > | --- | --- |
@@ -548,7 +548,7 @@ Rad o onome što smo implementirali piše se u folderu `izvjestaj/` (LaTeX, ACM
 ```bash
 source .venv/bin/activate
 pip install -e ".[dev]"                              # gradi i C verziju ako postoji kompajler
-pytest -q                                            # 489 testova
+pytest -q                                            # 490 testova
 doccrypt-app                                         # desktop aplikacija (sa napadačem: --eve)
 doccrypt-demo                                        # tok, 9 napada, poređenje verzija
 DOCCRYPT_BACKEND=python doccrypt-demo --no-compare   # samo osnovna verzija

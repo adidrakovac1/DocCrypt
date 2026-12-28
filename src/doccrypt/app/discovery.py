@@ -9,6 +9,7 @@ comparing fingerprints after connecting.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import socket
 import threading
@@ -23,6 +24,8 @@ INTERVAL = 1.5
 FAST_INTERVAL = 0.3
 EXPIRY = 6.0
 _APP = "doccrypt-app"
+#: Tailscale addresses (100.64.0.0/10); a VPN does not carry broadcasts.
+_VPN_RANGE = ipaddress.IPv4Network("100.64.0.0/10")
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,32 @@ def local_address() -> str:
             return s.getsockname()[0]
         except OSError:
             return "127.0.0.1"
+
+
+def broadcast_targets(addresses: list[str]) -> list[str]:
+    """Where to send announcements, given this computer's IPv4 addresses.
+
+    With a VPN such as Tailscale installed the system may send the general
+    broadcast into the VPN instead of the LAN. The broadcast address of each
+    LAN follows the routing table, so it leaves through the right interface.
+    Python's standard library does not expose the netmask; /24 is assumed.
+    """
+    targets = ["<broadcast>", "127.255.255.255"]
+    for address in addresses:
+        ip = ipaddress.IPv4Address(address)
+        if ip.is_loopback or ip in _VPN_RANGE:
+            continue
+        target = str(ipaddress.IPv4Network((address, 24), strict=False).broadcast_address)
+        if target not in targets:
+            targets.append(target)
+    return targets
+
+
+def _local_addresses(primary: str) -> list[str]:
+    try:
+        return [primary, *socket.gethostbyname_ex(socket.gethostname())[2]]
+    except OSError:
+        return [primary]
 
 
 class Discovery:
@@ -124,10 +153,14 @@ class Discovery:
             self._sock.close()
 
     def _broadcast(self) -> None:
+        primary, targets = None, []
         while not self._stop.is_set():
+            current = local_address()
+            if current != primary:  # first round, or the network changed
+                primary, targets = current, broadcast_targets(_local_addresses(current))
             data = self._announcement
             if data is not None and self._sock is not None:
-                for target in ("<broadcast>", "127.255.255.255"):
+                for target in targets:
                     try:
                         self._sock.sendto(data, (target, self.port))
                     except OSError:

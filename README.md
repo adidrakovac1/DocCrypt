@@ -18,7 +18,7 @@ bajt-identične rezultate, a razlikuju se po brzini. Biblioteka `cryptography`
 | Kriptografija (`crypto/`) | ✅ Vlastita implementacija, tri verzije, testirano |
 | Fajlovi i serijalizacija (`files/`) | ✅ Implementirano i testirano |
 | Demo u terminalu (`doccrypt-demo`) | ✅ Slanje/prijem, 9 napada, poređenje verzija, izvještaj |
-| Testovi (`tests/`) | ✅ 489 testova, svi prolaze |
+| Testovi (`tests/`) | ✅ 490 testova, svi prolaze |
 | Benchmark i izvještaji (`benchmark/`, `reports/`) | ✅ `doccrypt-benchmark`: šest faza i hibrid po veličini, sve verzije + OpenSSL, CSV, izvještaj, grafikoni |
 | Desktop aplikacija (`doccrypt-app`) | ✅ Početni prozor, prozori uređaja i napadača (Eve) unutar jedne aplikacije, slanje između računara, provjera otisaka ključeva |
 | Pisani rad (`izvjestaj/`) | ⏳ U pisanju (LaTeX, ACM šablon `acmart`) |
@@ -33,7 +33,7 @@ Pisani rad o implementaciji i rezultatima: [`izvjestaj/acmsmall-submission.tex`]
 git clone <url-repozitorija> doccrypt && cd doccrypt
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"            # gradi i C verziju ako postoji C kompajler
-pytest -q                          # 489 testova
+pytest -q                          # 490 testova
 doccrypt-demo                      # slanje/prijem, napadi, poređenje verzija
 doccrypt-benchmark                 # brzine po fazama i veličinama -> CSV, izvještaj, grafikoni
 doccrypt-app                       # desktop aplikacija, početni prozor (treba Tk, vidi Instalacija)
@@ -160,11 +160,11 @@ pytest -q
 python -c "from doccrypt.crypto.primitives import backend; print(backend.available(), backend.current())"
 ```
 
-Svi testovi treba da prođu (489; bez C kompajlera 465 prođe, a 23 testa za C
+Svi testovi treba da prođu (490; bez C kompajlera 466 prođe, a 23 testa za C
 verziju se preskaču; bez ekrana, npr. na serveru, preskaču se i 5 testova prozora). Druga komanda ispisuje dostupne verzije i aktivnu, npr.
 `['python', 'bitsliced', 'c'] c`. Ako se mijenja `_cfast.c`, ponovo pokreni
 `pip install -e .`. Na Windowsu se još 2 testa POSIX dozvola fajlova preskaču
-(487 prođe sa C kompajlerom, 463 bez njega).
+(488 prođe sa C kompajlerom, 464 bez njega).
 
 ### Pisani rad u PDF (`izvjestaj/`, opcionalno)
 
@@ -833,7 +833,7 @@ kriptografije se prosljeđuju.
 
 ## Testovi
 
-`pytest -q` — 489 testova:
+`pytest -q` — 490 testova:
 
 | Fajl | Šta provjerava |
 | --- | --- |
@@ -914,7 +914,7 @@ doccrypt/
 │   ├── summary.txt         # medijana i p10–p90 po fazi i verziji
 │   ├── samples.csv         # sva pojedinačna mjerenja
 │   └── literatura/         # poređenje sa radovima: literature-*.png, izvještaji i mjerenja
-└── tests/                  # 489 testova
+└── tests/                  # 490 testova
     ├── conftest.py         # zajednički ključevi i dokument
     ├── test_*.py           # po modulu (vidi odjeljak Testovi)
     ├── test_benchmark.py   # benchmark, izvještaji, grafikoni, komanda

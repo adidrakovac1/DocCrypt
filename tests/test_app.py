@@ -15,6 +15,7 @@ from doccrypt.app.discovery import (
     FAST_INTERVAL,
     INTERVAL,
     Discovery,
+    broadcast_targets,
     decode_announcement,
     encode_announcement,
 )
@@ -354,3 +355,8 @@ def test_eve_saves_into_chosen_folder(pair, eve, tmp_path):
     message_id = send_held(alice, eve_events, b"tajna")
     stolen = eve_events.wait("decrypted", id=message_id)
     assert Path(stolen["path"]).parent == tmp_path / "plijen"
+
+
+def test_broadcast_targets_reach_the_lan_next_to_a_vpn():
+    targets = broadcast_targets(["192.168.0.52", "127.0.0.1", "100.82.58.28", "192.168.0.52"])
+    assert targets == ["<broadcast>", "127.255.255.255", "192.168.0.255"]
