@@ -18,7 +18,7 @@ bajt-identične rezultate, a razlikuju se po brzini. Biblioteka `cryptography`
 | Kriptografija (`crypto/`) | ✅ Vlastita implementacija, tri verzije, testirano |
 | Fajlovi i serijalizacija (`files/`) | ✅ Implementirano i testirano |
 | Demo u terminalu (`doccrypt-demo`) | ✅ Slanje/prijem, 9 napada, poređenje verzija, izvještaj |
-| Testovi (`tests/`) | ✅ 490 testova, svi prolaze |
+| Testovi (`tests/`) | ✅ 493 testova, svi prolaze |
 | Benchmark i izvještaji (`benchmark/`, `reports/`) | ✅ `doccrypt-benchmark`: šest faza i hibrid po veličini, sve verzije + OpenSSL, CSV, izvještaj, grafikoni |
 | Desktop aplikacija (`doccrypt-app`) | ✅ Početni prozor, prozori uređaja i napadača (Eve) unutar jedne aplikacije, slanje između računara, provjera otisaka ključeva |
 | Pisani rad (`izvjestaj/`) | ⏳ U pisanju (LaTeX, ACM šablon `acmart`) |
@@ -33,7 +33,7 @@ Pisani rad o implementaciji i rezultatima: [`izvjestaj/acmsmall-submission.tex`]
 git clone <url-repozitorija> doccrypt && cd doccrypt
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"            # gradi i C verziju ako postoji C kompajler
-pytest -q                          # 490 testova
+pytest -q                          # 493 testova
 doccrypt-demo                      # slanje/prijem, napadi, poređenje verzija
 doccrypt-benchmark                 # brzine po fazama i veličinama -> CSV, izvještaj, grafikoni
 doccrypt-app                       # desktop aplikacija, početni prozor (treba Tk, vidi Instalacija)
@@ -160,11 +160,11 @@ pytest -q
 python -c "from doccrypt.crypto.primitives import backend; print(backend.available(), backend.current())"
 ```
 
-Svi testovi treba da prođu (490; bez C kompajlera 466 prođe, a 23 testa za C
+Svi testovi treba da prođu (493; bez C kompajlera 469 prođe, a 23 testa za C
 verziju se preskaču; bez ekrana, npr. na serveru, preskaču se i 5 testova prozora). Druga komanda ispisuje dostupne verzije i aktivnu, npr.
 `['python', 'bitsliced', 'c'] c`. Ako se mijenja `_cfast.c`, ponovo pokreni
 `pip install -e .`. Na Windowsu se još 2 testa POSIX dozvola fajlova preskaču
-(488 prođe sa C kompajlerom, 464 bez njega).
+(491 prođe sa C kompajlerom, 467 bez njega).
 
 ### Pisani rad u PDF (`izvjestaj/`, opcionalno)
 
@@ -557,10 +557,13 @@ izmjena u kodu; besplatno za ličnu, nekomercijalnu upotrebu:
    users**) ili on podijeli svoj računar sa tobom.
 2. Svaki računar dobije adresu tipa `100.x.y.z` (piše u Tailscale aplikaciji;
    na macOS-u i `tailscale ip -4`). Računari se tada vide kao da su u istoj mreži.
-3. U DocCryptu, kartica **Lokalna mreža**: upiši drugovu adresu i port iz
-   njegovog zaglavlja, npr. `100.101.102.103:47801`, i klikni **Ručno**.
-   Lista uređaja ostaje prazna jer VPN ne prenosi objave (UDP broadcast), pa
-   se adresa upisuje ručno.
+3. U DocCryptu, kartica **Lokalna mreža**: drugov uređaj se sam pojavi na
+   listi. Tailscale ne prenosi UDP broadcast, pa aplikacija objavu šalje
+   direktno svakom računaru koji `tailscale status` vodi kao dostupan (lista se
+   osvježava svakih 10 s). Ako se ne pojavi, upiši adresu i port iz njegovog
+   zaglavlja, npr. `100.101.102.103:47801`, i klikni **Ručno**. Podijeljen
+   računar (**Share**) prima veze, ali ih ne može otvoriti prema drugoj strani;
+   za oba smjera obojica dijele računar ili su u istoj mreži.
 4. Dalje sve isto: otisci naglas, slanje, 4 provjere.
 
 Relej server tu nije potreban. Ako ga ipak koristiš, pokreni ga kod sebe i
@@ -833,7 +836,7 @@ kriptografije se prosljeđuju.
 
 ## Testovi
 
-`pytest -q` — 490 testova:
+`pytest -q` — 493 testova:
 
 | Fajl | Šta provjerava |
 | --- | --- |
@@ -849,7 +852,7 @@ kriptografije se prosljeđuju.
 | `test_benchmark.py` | mjerenje faza i ponavljanja, sve verzije i referenca, preskakanje osnovne verzije, statistika (medijana, p10, p90), CSV i izvještaj bez sadržaja dokumenta, grafikoni (PNG + PDF) i poređenje sa literaturom, komanda `doccrypt-benchmark` |
 | `test_app_gui.py` | početni prozor: prozori unutar aplikacije, način rada (Eve samo sa napadačem), zajednička verzija implementacije, izabrani folder, spajanje preko releja pokrenutog u aplikaciji, opcije komandne linije |
 | `test_relay.py` | relej server: kodovi soba, uparivanje i slanje u oba smjera, različite sobe se ne spajaju, isticanje i otkazivanje čekanja, nepošten server koji mijenja pakete (primalac odbija), zauzet port |
-| `test_app.py` | aplikacija bez prozora: okviri protokola i neispravne poruke, objave u mreži, slanje u oba smjera istovremeno, bez potvrde otisaka nema slanja, druga veza dobija „zauzeto“, svaki Evin napad i replay odbijeni, zamjena ključeva vidljiva u otiscima |
+| `test_app.py` | aplikacija bez prozora: okviri protokola i neispravne poruke, objave u mreži i preko Tailscalea, slanje u oba smjera istovremeno, bez potvrde otisaka nema slanja, druga veza dobija „zauzeto“, svaki Evin napad i replay odbijeni, zamjena ključeva vidljiva u otiscima |
 
 ## Struktura projekta
 
@@ -882,7 +885,7 @@ doccrypt/
 │   │       └── _pool.py    # pool procesa
 │   ├── app/                # desktop aplikacija (doccrypt-app)
 │   │   ├── protocol.py     # okviri poruka, otisak ključa
-│   │   ├── discovery.py    # UDP objave u lokalnoj mreži
+│   │   ├── discovery.py    # UDP objave u lokalnoj mreži i preko Tailscalea
 │   │   ├── peer.py         # uređaj: slanje i prijem, bez interfejsa
 │   │   ├── relay.py        # relej server (doccrypt-relay): spaja uređaje iz različitih mreža
 │   │   ├── eve.py          # napadač između dva uređaja
@@ -914,7 +917,7 @@ doccrypt/
 │   ├── summary.txt         # medijana i p10–p90 po fazi i verziji
 │   ├── samples.csv         # sva pojedinačna mjerenja
 │   └── literatura/         # poređenje sa radovima: literature-*.png, izvještaji i mjerenja
-└── tests/                  # 490 testova
+└── tests/                  # 493 testova
     ├── conftest.py         # zajednički ključevi i dokument
     ├── test_*.py           # po modulu (vidi odjeljak Testovi)
     ├── test_benchmark.py   # benchmark, izvještaji, grafikoni, komanda

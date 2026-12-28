@@ -1,7 +1,9 @@
-"""Finding other DocCrypt devices on the local network (UDP broadcast).
+"""Finding other DocCrypt devices on the local network and over Tailscale (UDP).
 
 Every running application broadcasts a small announcement every
-:data:`INTERVAL` seconds: its name, TCP port and key fingerprint. The address
+:data:`INTERVAL` seconds: its name, TCP port and key fingerprint. Tailscale does
+not carry broadcasts, so the announcement is also sent directly to every online
+computer the local Tailscale program lists. The address
 is taken from the datagram itself. An announcement proves nothing: anybody
 (Eve included) can broadcast any name and fingerprint. Trust comes only from
 comparing fingerprints after connecting.
@@ -11,7 +13,10 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
+import shutil
 import socket
+import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -26,6 +31,11 @@ EXPIRY = 6.0
 _APP = "doccrypt-app"
 #: Tailscale addresses (100.64.0.0/10); a VPN does not carry broadcasts.
 _VPN_RANGE = ipaddress.IPv4Network("100.64.0.0/10")
+#: How often the list of Tailscale computers is refreshed, and its size limit.
+VPN_REFRESH = 10.0
+_MAX_VPN_PEERS = 64
+_TAILSCALE_PATHS = ("/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+                    r"C:\Program Files\Tailscale\tailscale.exe")
 
 
 @dataclass(frozen=True)
@@ -95,11 +105,53 @@ def _local_addresses(primary: str) -> list[str]:
         return [primary]
 
 
+def parse_tailscale_status(text: str) -> list[str]:
+    """IPv4 addresses of the online computers in ``tailscale status --json``."""
+    try:
+        peers = (json.loads(text).get("Peer") or {}).values()
+        found = [ip for peer in peers if peer.get("Online")
+                 for ip in peer.get("TailscaleIPs") or []]
+        return [ip for ip in found
+                if ":" not in ip and ipaddress.ip_address(ip) in _VPN_RANGE][:_MAX_VPN_PEERS]
+    except (ValueError, AttributeError, TypeError):
+        return []
+
+
+def tailscale_peers() -> list[str]:
+    """Addresses of the other Tailscale computers; empty without Tailscale."""
+    program = shutil.which("tailscale") or next(
+        (path for path in _TAILSCALE_PATHS if os.path.exists(path)), None)
+    if program is None:
+        return []
+    try:
+        result = subprocess.run(
+            [program, "status", "--json"], capture_output=True, timeout=5,
+            stdin=subprocess.DEVNULL,
+            env={**os.environ, "TAILSCALE_BE_CLI": "1"},  # macOS app: act as the command line
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return parse_tailscale_status(result.stdout.decode("utf-8", "replace"))
+
+
+def _rank(host: str) -> int:
+    """How good an address is: LAN over VPN over loopback."""
+    if host.startswith("127."):
+        return 0
+    return 1 if ipaddress.ip_address(host) in _VPN_RANGE else 2
+
+
 class Discovery:
     """Announce this device and keep a list of the others.
 
     ``on_change`` is called from a background thread when the list changes.
+
+    A directly addressed datagram (Tailscale) reaches only one of the sockets
+    that share the port, so windows of one process pass datagrams to each other.
     """
+
+    _running: list[Discovery] = []
+    _running_lock = threading.Lock()
 
     def __init__(self, instance: str, on_change: Callable[[], None] | None = None,
                  port: int = ANNOUNCE_PORT) -> None:
@@ -109,6 +161,8 @@ class Discovery:
         self._announcement: bytes | None = None
         self._interval = INTERVAL
         self._devices: dict[str, Device] = {}
+        self._host_seen: dict[str, float] = {}  # when the listed address was last heard from
+        self._vpn_peers: list[str] = []
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._sock: socket.socket | None = None
@@ -144,13 +198,24 @@ class Discovery:
             self.error = f"otkrivanje uređaja nije dostupno: {exc}"
             return
         self._sock = sock
+        with self._running_lock:
+            self._running.append(self)
+        threading.Thread(target=self._watch_vpn, daemon=True).start()
         threading.Thread(target=self._listen, daemon=True).start()
         threading.Thread(target=self._broadcast, daemon=True).start()
 
     def stop(self) -> None:
         self._stop.set()
+        with self._running_lock:
+            if self in self._running:
+                self._running.remove(self)
         if self._sock is not None:
             self._sock.close()
+
+    def _watch_vpn(self) -> None:
+        while not self._stop.is_set():
+            self._vpn_peers = tailscale_peers()
+            self._stop.wait(VPN_REFRESH)
 
     def _broadcast(self) -> None:
         primary, targets = None, []
@@ -160,7 +225,7 @@ class Discovery:
                 primary, targets = current, broadcast_targets(_local_addresses(current))
             data = self._announcement
             if data is not None and self._sock is not None:
-                for target in targets:
+                for target in targets + self._vpn_peers:
                     try:
                         self._sock.sendto(data, (target, self.port))
                     except OSError:
@@ -177,23 +242,31 @@ class Discovery:
                 continue
             except OSError:
                 return
-            device = decode_announcement(data, host, time.monotonic())
-            if device is None or device.instance == self.instance:
-                continue
-            key = device.instance
-            with self._lock:
-                old = self._devices.get(key)
-                # The same announcement may arrive over the LAN and over
-                # loopback; keep the LAN address, which the other computer
-                # can also use.
-                if (old is not None and device.host.startswith("127.")
-                        and not old.host.startswith("127.")):
-                    device = Device(device.instance, device.name, old.host,
-                                    device.port, device.fingerprint, device.last_seen)
-                self._devices[key] = device
-            if old is None or (old.name, old.host, old.port, old.fingerprint) != (
-                    device.name, device.host, device.port, device.fingerprint):
-                self._on_change()
+            with self._running_lock:
+                windows = [d for d in self._running if d.port == self.port]
+            for window in windows:
+                window._heard(data, host)
+
+    def _heard(self, data: bytes, host: str) -> None:
+        now = time.monotonic()
+        device = decode_announcement(data, host, now)
+        if device is None or device.instance == self.instance:
+            return
+        key = device.instance
+        with self._lock:
+            old = self._devices.get(key)
+            # The same announcement may arrive over the LAN, Tailscale and
+            # loopback; keep the best address for as long as it is heard from.
+            if (old is not None and _rank(host) < _rank(old.host)
+                    and now - self._host_seen[key] <= EXPIRY):
+                device = Device(device.instance, device.name, old.host,
+                                device.port, device.fingerprint, device.last_seen)
+            else:
+                self._host_seen[key] = now
+            self._devices[key] = device
+        if old is None or (old.name, old.host, old.port, old.fingerprint) != (
+                device.name, device.host, device.port, device.fingerprint):
+            self._on_change()
 
     def _expire(self) -> None:
         now = time.monotonic()
@@ -201,5 +274,6 @@ class Discovery:
             stale = [k for k, d in self._devices.items() if now - d.last_seen > EXPIRY]
             for k in stale:
                 del self._devices[k]
+                self._host_seen.pop(k, None)
         if stale:
             self._on_change()

@@ -7,6 +7,12 @@ import pytest
 from doccrypt.crypto import encrypt_document_hybrid, generate_rsa_keypair
 
 
+@pytest.fixture(autouse=True)
+def no_tailscale(monkeypatch):
+    """Tests never announce themselves to the developer's real Tailscale network."""
+    monkeypatch.setattr("doccrypt.app.discovery.tailscale_peers", lambda: [])
+
+
 @pytest.fixture(scope="session")
 def sender_keys():
     return generate_rsa_keypair(2048)

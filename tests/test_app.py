@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import queue
 import socket
 import struct
@@ -12,12 +13,14 @@ import pytest
 
 from doccrypt.app import protocol
 from doccrypt.app.discovery import (
+    EXPIRY,
     FAST_INTERVAL,
     INTERVAL,
     Discovery,
     broadcast_targets,
     decode_announcement,
     encode_announcement,
+    parse_tailscale_status,
 )
 from doccrypt.app.eve import ACTIONS, Interceptor
 from doccrypt.app.peer import Peer
@@ -360,3 +363,48 @@ def test_eve_saves_into_chosen_folder(pair, eve, tmp_path):
 def test_broadcast_targets_reach_the_lan_next_to_a_vpn():
     targets = broadcast_targets(["192.168.0.52", "127.0.0.1", "100.82.58.28", "192.168.0.52"])
     assert targets == ["<broadcast>", "127.255.255.255", "192.168.0.255"]
+
+
+def test_tailscale_status_gives_online_ipv4_peers():
+    status = {"Self": {"TailscaleIPs": ["100.82.58.28"]}, "Peer": {
+        "a": {"Online": True, "TailscaleIPs": ["100.94.194.92", "fd7a:115c:a1e0::1"]},
+        "b": {"Online": False, "TailscaleIPs": ["100.70.0.1"]},
+        "c": {"Online": True, "TailscaleIPs": ["8.8.8.8"]},
+        "d": {"Online": True, "TailscaleIPs": None}}}
+    assert parse_tailscale_status(json.dumps(status)) == ["100.94.194.92"]
+    for bad in ("", "[]", "null", '{"Peer": null}', '{"Peer": {"a": 1}}'):
+        assert parse_tailscale_status(bad) == []
+
+
+def test_lan_address_wins_over_tailscale_and_loopback_until_it_goes_silent():
+    disco = Discovery("me")
+    data = encode_announcement("bob-id", "Bob", 47801, "FP")
+    for host, shown in (("127.0.0.1", "127.0.0.1"), ("100.94.194.92", "100.94.194.92"),
+                        ("192.168.1.5", "192.168.1.5"), ("100.94.194.92", "192.168.1.5"),
+                        ("127.0.0.1", "192.168.1.5")):
+        disco._heard(data, host)
+        assert [d.host for d in disco.devices()] == [shown]
+    disco._host_seen["bob-id"] -= EXPIRY + 1  # Bob left the LAN
+    disco._heard(data, "100.94.194.92")
+    assert [d.host for d in disco.devices()] == ["100.94.194.92"]
+
+
+def test_direct_announcement_reaches_every_window():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(("", 0))
+        port = probe.getsockname()[1]
+    windows = [Discovery("adi", port=port), Discovery("eve", port=port)]
+    try:
+        for window in windows:
+            window.start()
+            assert window.error is None
+        data = encode_announcement("bob-id", "Bob", 47801, "FP")
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+            deadline = time.monotonic() + 5
+            while (not all(w.devices() for w in windows)) and time.monotonic() < deadline:
+                sender.sendto(data, ("127.0.0.1", port))
+                time.sleep(0.05)
+        assert [[d.name for d in w.devices()] for w in windows] == [["Bob"], ["Bob"]]
+    finally:
+        for window in windows:
+            window.stop()
