@@ -573,15 +573,14 @@ drug upiše `100.x.y.z:47900` (tvoju Tailscale adresu).
 unos `IP:port`) i **Preko servera (relej)** (server, kod sobe), otisak
 vlastitog i tuđeg ključa, potvrda otisaka, slanje jednog ili više dokumenata,
 meni **Ključ** (novi ključ RSA-2048/3072/4096/8192, sačuvaj pod lozinkom,
-učitaj), meni **Folder** (otvori ili promijeni folder primljenih) i detalji paketa (klik na red: vremena po fazama,
-SHA-256). Oba uređaja su ravnopravna: svaki može slati i primati, i oba
+učitaj), meni **Folder** (otvori ili promijeni folder primljenih) i pomičan box s detaljima paketa (klik na red: vremena po fazama, SHA-256). Oba uređaja su ravnopravna: svaki može slati i primati, i oba
 istovremeno.
 
 Tok:
 
 1. **Pronalazak**: svaki uređaj u mreži objavljuje (UDP, port 47800) ime, TCP
    port i otisak ključa. Objava ništa ne dokazuje, jer bilo ko može objaviti
-   bilo šta. Adresa se može unijeti i ručno (`IP:port`).
+   bilo šta. Adresa se može unijeti i ručno (`IP:port`). Preko Tailscale VPN-a objava se šalje i direktno svakom računaru koji `tailscale status` prikazuje, pa se uređaji pronađu i iz različitih mreža.
 2. **Spajanje**: TCP veza (default port 47801). Kad se neko spoji, uređaj pita
    korisnika da **prihvati ili odbije** zahtjev; odbijanje može i **utišati** tu
    adresu na 10 minuta (dalji zahtjevi s nje se tiho odbijaju, a bez odgovora
@@ -605,7 +604,7 @@ vremena i SHA-256 otiske, nikad ključeve, lozinke ni sadržaj dokumenta.
 **Eve** (način sa napadačem) se u mreži objavi pod imenom stvarnog uređaja
 (polje „Predstavi se kao“), pa se žrtva spoji na nju, a Eve vezu proslijedi
 dalje. U prozoru se bira meta, način napada i da li se paketi zadržavaju, pa se
-„Postavi zamku“. Napad radi samo ako se pošiljalac spoji baš na Eve.
+„Postavi zamku“. Napad radi samo ako se pošiljalac spoji baš na Eve. Natpisi prate izabrano ime napadača (npr. „Šta Dadan vidi“); tabela presretnutih paketa i box „Šta … vidi“ su pomični, a klik na paket otvara njegove detalje (smjer, nonce, SHA-256 šifrata, a u MITM-u i dešifrovano ime, otisak i putanja).
 
 Objava ništa ne dokazuje: kad Eve glumi „Boba“, žrtva vidi **dva** reda „Bob“
 sa različitim adresama (pravi i Evin), što odaje napad. Opcija **Sakrij metu**

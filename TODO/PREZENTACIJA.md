@@ -602,8 +602,10 @@ kod lošiji. Grafikoni sa sva tri poređenja su u README-u (`docs/benchmark/lite
 Lijevo četiri koraka, desno snimak Alicinog prozora (`doccrypt-app`):
 
 1. **Pronalazak u mreži** — UDP objava: ime, port i otisak ključa; objava ništa
-   ne dokazuje, jer svako može objaviti bilo šta.
-2. **Spajanje** — TCP veza; obje strane odmah pošalju svoj javni ključ.
+   ne dokazuje, jer svako može objaviti bilo šta. Preko Tailscalea (`100.x`)
+   objava ide direktno, pa se uređaji vide i iz različitih mreža.
+2. **Spajanje** — TCP veza; primalac prihvati, odbije ili utiša zahtjev, pa
+   obje strane pošalju svoj javni ključ.
 3. **Otisci naglas** — korisnici uporede otiske ključeva (96 bita SHA-256);
    slanje je dozvoljeno tek kad potvrde obje strane.
 4. **Slanje i prijem** — isti paket kao u demu; ime fajla je unutar šifrovanog i
@@ -642,7 +644,8 @@ Lijevo dva načina, desno snimak Evinog prozora (`doccrypt-app --eve`):
   otisci na ekranu se ne poklapaju sa onim što druga strana pročita naglas; ako
   ih korisnici ipak potvrde, Eve čita svaki dokument.
 
-Poruka slajda: povjerenje u javni ključ uspostavlja poređenje otisaka.
+Prozor prati izabrano ime napadača, a klik na presretnuti paket pokazuje njegove
+detalje. Poruka slajda: povjerenje u javni ključ uspostavlja poređenje otisaka.
 
 ---
 
@@ -655,7 +658,7 @@ Lijevo snimak početnog prozora (Alice, Bob i Eve otvoreni), desno tri kartice:
 - **Prozori unutar aplikacije** — brzi start: Alice i Bob, ili Alice, Bob i Eve;
   novi prozor: uloga, ime, RSA ključ; svaki prozor ima svoj ključ, port i folder.
 - **Na više računara** — svaki računar pokrene `doccrypt-app`; uređaji se sami
-  pronađu u lokalnoj mreži.
+  pronađu u lokalnoj mreži i preko Tailscalea, inače ručni unos `IP:port`.
 
 Ispod: sve komande i opcije su i u aplikaciji (meni Pomoć → Komande i opcije).
 
@@ -678,8 +681,9 @@ doccrypt-app --name Bob    # odmah uređaj Bob
 
 Testovi (`tests/test_app.py`, `tests/test_app_gui.py`): okviri protokola i
 odbijanje neispravnih poruka, slanje u oba smjera istovremeno, bez potvrde
-otisaka nema slanja ni otvaranja, svaka Evina izmjena i replay odbijeni, zamjena
-ključeva vidljiva u otiscima, prozori unutar aplikacije, način rada i opcije.
+otisaka nema slanja ni otvaranja, dolazni zahtjev se odobrava/odbija/utišava,
+svaka Evina izmjena i replay odbijeni, zamjena ključeva vidljiva u otiscima,
+prozori unutar aplikacije, način rada i opcije.
 
 Snimci ekrana na slajdovima 26–28 su iz pokretanja tri prozora na jednom računaru
 (Alice → Eve → Bob, RSA-2048), a na slajdu 29 iz početnog prozora.

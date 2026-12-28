@@ -447,7 +447,7 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
 > | `test_demo.py` | demo prolazi, izvještaj, poređenje verzija, svaka verzija posebno, koraci numerisani bez rupa |
 > | `test_app_gui.py` | početni prozor, prozori unutar aplikacije, način rada, izbor foldera, relej, opcije komandne linije |
 > | `test_relay.py` | relej server: uparivanje po kodu sobe, slanje, isticanje/otkazivanje, nepošten server (izmjena odbijena) |
-> | `test_app.py` | aplikacija bez prozora: protokol, objave, slanje u oba smjera, potvrda otisaka, „zauzeto“, Evini napadi i replay, zamjena ključeva |
+> | `test_app.py` | aplikacija bez prozora: protokol, objave (mreža i Tailscale), slanje u oba smjera, odobravanje/utišavanje zahtjeva, potvrda otisaka, „zauzeto“, Evini napadi i replay, zamjena ključeva |
 
 ## 5. Aplikacija i dokumentacija
 
@@ -460,9 +460,11 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
   i učitavanje ključeva, odabir dokumenta, šifrovanje/pakovanje za primaoca,
   prijem/dešifrovanje i provjera potpisa — sve kroz interfejs, bez ručnog
   pozivanja internih funkcija. *(Urađeno: `doccrypt-app`, `src/doccrypt/app/` —
-  slanje između računara u lokalnoj mreži, pronalazak uređaja (UDP), poređenje
-  otisaka ključeva, ključ sačuvan/učitan pod lozinkom (PBES2), prozor napadača
-  Eve sa izmjenama paketa, replay napadom i zamjenom ključeva; 28 testova u
+  slanje između računara u lokalnoj mreži i preko Tailscalea, pronalazak uređaja
+  (UDP objave, i direktno preko Tailscalea), odobravanje i utišavanje dolaznih
+  zahtjeva, poređenje otisaka ključeva, ključ sačuvan/učitan pod lozinkom (PBES2),
+  prozor napadača Eve sa izmjenama paketa, replay napadom i zamjenom ključeva;
+  41 test u
   `tests/test_app.py`. Sve je jedna aplikacija: početni prozor bira način rada
   (bez/sa napadačem) i otvara prozore uređaja i Eve; folder za čuvanje se bira
   u aplikaciji; 9 testova u `tests/test_app_gui.py`; ilustrovano uputstvo u
