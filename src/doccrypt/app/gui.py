@@ -808,7 +808,7 @@ class EveApp(Base):
         self.packet_details.pack(side="left", fill="both", expand=True)
         bottom.add(packets, weight=3)
 
-        seen = ttk.LabelFrame(bottom, text="Šta Eve vidi", padding=8)
+        seen = ttk.LabelFrame(bottom, text=f"Šta {self.name} vidi", padding=8)
         self.seen = tk.Text(seen, height=8, font=("Menlo", 12), relief="flat",
                             background="#f9f3f3", foreground=INK, state="disabled", wrap="word")
         sscroll = ttk.Scrollbar(seen, orient="vertical", command=self.seen.yview)
@@ -873,7 +873,7 @@ class EveApp(Base):
     def choose_target(self, host: str, port: int, name: str, fingerprint: str,
                       instance: str = "") -> None:
         if self.armed:
-            messagebox.showinfo("Eve", "Prvo uklonite postojeću zamku.", parent=self.root)
+            messagebox.showinfo(self.name, "Prvo uklonite postojeću zamku.", parent=self.root)
             return
         self.target = (host, port, name, fingerprint, instance)
         self.target_label.config(text=f"Meta: {name or 'uređaj'} ({host}:{port})")
@@ -893,7 +893,7 @@ class EveApp(Base):
             return
         target = getattr(self, "target", None)
         if target is None or self.interceptor.private_key is None:
-            messagebox.showinfo("Eve", "Odaberite metu (i sačekajte ključ).", parent=self.root)
+            messagebox.showinfo(self.name, "Odaberite metu (i sačekajte ključ).", parent=self.root)
             return
         host, port, _, fingerprint, instance = target
         self.interceptor.configure(host, port, self.mode.get(), self.hold.get())
@@ -913,7 +913,7 @@ class EveApp(Base):
             self.say(f"Sakrivam metu: objavljujem se sa njenim instance id-om i češće, pa se "
                      f"njen red i moj spoje u jedan koji vodi na mene (otisak {fingerprint}).")
         else:
-            self.set_status(f"Zamka postavljena: Eve se u mreži predstavlja kao „{name}“. "
+            self.set_status(f"Zamka postavljena: {self.name} se u mreži predstavlja kao „{name}“. "
                             "Čeka da se žrtva spoji…", AMBER)
             self.say(f"Objavljujem se kao „{name}“ sa tuđim otiskom {fingerprint or '(nepoznat)'} "
                      f"— objava u mreži se ničim ne provjerava.")
@@ -921,12 +921,12 @@ class EveApp(Base):
     def act(self, action: str) -> None:
         selection = self.items.selection()
         if not selection:
-            messagebox.showinfo("Eve", "Odaberite presretnuti paket.", parent=self.root)
+            messagebox.showinfo(self.name, "Odaberite presretnuti paket.", parent=self.root)
             return
         try:
             self.interceptor.act(selection[0], action)
         except (ValueError, DocCryptError) as exc:
-            messagebox.showinfo("Eve", str(exc), parent=self.root)
+            messagebox.showinfo(self.name, str(exc), parent=self.root)
 
     # --- Events -----------------------------------------------------------------------
 
@@ -934,8 +934,8 @@ class EveApp(Base):
         self.my_fp.config(text=fingerprint)
 
     def on_connected(self, victim: str, target: str, mode: str) -> None:
-        self.set_status(f"Žrtva {victim} je spojena; Eve je spojila dalje na metu {target}.", RED)
-        self.say(f"Nova veza: {victim} ⇄ Eve ⇄ {target}  (način: "
+        self.set_status(f"Žrtva {victim} je spojena; napadač ({self.name}) je proslijedio vezu na metu {target}.", RED)
+        self.say(f"Nova veza: {victim} ⇄ {self.name} ⇄ {target}  (način: "
                  f"{'prisluškivanje' if mode == 'relay' else 'zamjena ključeva'})")
 
     def on_hello(self, side: str, name: str, real_fingerprint: str,
@@ -943,15 +943,15 @@ class EveApp(Base):
         if real_fingerprint == forwarded_fingerprint:
             self.say(f"Ključ od „{name}“: {real_fingerprint} — proslijeđen nepromijenjen.")
         else:
-            self.say(f"Ključ od „{name}“: {real_fingerprint} — ZAMIJENJEN Evinim "
+            self.say(f"Ključ od „{name}“: {real_fingerprint} — ZAMIJENJEN ključem napadača "
                      f"{forwarded_fingerprint}. Ako uporede otiske, vidjeće razliku.")
 
     def on_verified(self, side: str, name: str, mode: str) -> None:
         if mode == "substitute":
-            self.say(f"„{name}“ je potvrdio(la) otiske koji NISU pravi — Eve je neprimijećena!")
-            self.set_status(f"„{name}“ je prihvatio Evin ključ.", RED)
+            self.say(f"„{name}“ je potvrdio(la) otiske koji NISU pravi — napadač ({self.name}) ostaje neprimijećen!")
+            self.set_status(f"„{name}“ je prihvatio ključ napadača ({self.name}).", RED)
         else:
-            self.say(f"„{name}“ je potvrdio(la) otiske (pravi ključevi, Eve ih ne može lažirati).")
+            self.say(f"„{name}“ je potvrdio(la) otiske (pravi ključevi, {self.name} ih ne može lažirati).")
 
     def on_intercepted(self, id: str, source: str, target: str, size: int, nonce: str,
                        ciphertext_sha256: str, held: bool) -> None:
@@ -966,7 +966,7 @@ class EveApp(Base):
 
     def on_decrypted(self, id: str, filename: str, size: int, sha256: str, path: str,
                      source: str) -> None:
-        self.say(f"!!! Eve je DEŠIFROVALA dokument od „{source}“: {filename} ({human(size)}), "
+        self.say(f"!!! DEŠIFROVANO — napadač ({self.name}) je pročitao dokument od „{source}“: {filename} ({human(size)}), "
                  f"SHA-256 {sha256[:16]}…, sačuvan u {path}")
         self._packet_detail(id, f"DEŠIFROVANO: {filename} ({human(size)})\nSHA-256: {sha256}\n"
                             f"Sačuvano: {path}\n")
