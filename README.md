@@ -21,11 +21,10 @@ bajt-identične rezultate, a razlikuju se po brzini. Biblioteka `cryptography`
 | Testovi (`tests/`) | ✅ 498 testova, svi prolaze |
 | Benchmark i izvještaji (`benchmark/`, `reports/`) | ✅ `doccrypt-benchmark`: šest faza i hibrid po veličini, sve verzije + OpenSSL, CSV, izvještaj, grafikoni |
 | Desktop aplikacija (`doccrypt-app`) | ✅ Početni prozor, prozori uređaja i napadača (Eve) unutar jedne aplikacije, slanje između računara, provjera otisaka ključeva |
-| Pisani rad (`izvjestaj/`) | ⏳ U pisanju (LaTeX, ACM šablon `acmart`) |
+| Pisani rad (`izvjestaj/`) | ✅ Napisan (LaTeX, ACM šablon `acmart`), za pregled autora |
 
 Detaljan spisak urađenog i preostalog posla: [`TODO/README.md`](TODO/README.md).
-Materijal za prezentaciju: [`TODO/PREZENTACIJA.md`](TODO/PREZENTACIJA.md).
-Pisani rad o implementaciji i rezultatima: [`izvjestaj/acmsmall-submission.tex`](izvjestaj/acmsmall-submission.tex).
+Pisani rad o implementaciji i rezultatima: [`izvjestaj/AdiDrakovac_RijadOkeric.tex`](izvjestaj/AdiDrakovac_RijadOkeric.tex).
 
 ## Brzi početak
 
@@ -187,7 +186,7 @@ sa `pdflatex`, `bibtex` i `latexmk`:
 
 ```bash
 cd izvjestaj
-latexmk -pdf acmsmall-submission.tex   # -> acmsmall-submission.pdf
+latexmk -pdf AdiDrakovac_RijadOkeric.tex   # -> AdiDrakovac_RijadOkeric.pdf
 latexmk -c                             # briše pomoćne fajlove
 ```
 
@@ -258,7 +257,7 @@ Verzija se bira varijablom `DOCCRYPT_BACKEND=python|bitsliced|c`, opcijom
   T-tabelama; GCM sa GHASH tabelama po ključu; RSA preko Pythonovog `pow`.
 - **Bitsliced:** stanje svih blokova se čuva kao 128 "bit-ravni" (Python cijeli
   brojevi), pa je svaka XOR/AND operacija jedan C poziv nad svim blokovima.
-  S-box je logičko kolo od 113 operacija (Boyar–Peralta), ShiftRows je samo
+  S-box je logičko kolo od 132 operacije (Boyar–Peralta), ShiftRows je samo
   preimenovanje, ulazni brojači se grade aritmetički — ~14× brže u jednom
   procesu. Dokumenti od 128 KiB i više se dijele na sva jezgra (GHASH dijelova
   se spaja kao `Y = Y·Hᵐ ⊕ G`, pa je tag identičan), a potpis se računa
@@ -285,10 +284,12 @@ Verzija se bira varijablom `DOCCRYPT_BACKEND=python|bitsliced|c`, opcijom
 | Python | 3.15.2 |
 | C kompajler | Apple clang 21.0.0 (`-O3`) |
 
-Izmjereno komandom
-`doccrypt-benchmark --sizes 1KiB,1MiB,10MiB,100MiB,1GiB --keygen --repeat 3`
-(medijana od 3 mjerenja po fazi; osnovna verzija iznad 1 MiB 1 mjerenje, a za
-1 GiB nije mjerena jer bi trajala ~22 min). Sva mjerenja su u
+Izmjereno skriptom [`docs/benchmark/mjerenja.py`](docs/benchmark/mjerenja.py),
+koja koristi iste funkcije kao `doccrypt-benchmark` i između mjerenja pravi pauze
+za hlađenje (medijana od 5 mjerenja po fazi; osnovna verzija iznad 1 MiB 1
+mjerenje, a za 1 GiB nije mjerena jer bi trajala ~12 min). Laptop je bio na
+punjaču, bez štednog režima (Low Power Mode), u kojem su vremena oko dva puta
+duža; uslovi su u [`docs/benchmark/uslovi.txt`](docs/benchmark/uslovi.txt). Sva mjerenja su u
 [`docs/benchmark/samples.csv`](docs/benchmark/samples.csv), a pun izvještaj sa
 rasponom p10–p90 u [`docs/benchmark/summary.txt`](docs/benchmark/summary.txt).
 
@@ -298,57 +299,59 @@ rasponom p10–p90 u [`docs/benchmark/summary.txt`](docs/benchmark/summary.txt).
 
 | Veličina | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| 1 KiB | 35 / 35 ms | 35 / 35 ms | 5,0 / 5,0 ms | 1,9 / 1,9 ms |
-| 1 MiB | 1,30 / 1,30 s | 37 / 81 ms | 7,0 / 12,0 ms | 2,7 / 2,7 ms |
-| 10 MiB | 13,0 / 13,0 s | 415 / 425 ms | 16 / 22 ms | 11 / 11 ms |
-| 100 MiB | 126 / 127 s | 3,8 / 3,7 s | 88 / 150 ms | 91 / 90 ms |
-| 1 GiB | nije mjereno | 47,8 / 44,0 s | 1,20 / 1,49 s | 0,90 / 0,90 s |
+| 1 KiB | 17,7 / 17,3 ms | 17,4 / 17,3 ms | 2,5 / 2,5 ms | 0,96 / 0,92 ms |
+| 1 MiB | 685 / 685 ms | 26,5 / 41,8 ms | 3,5 / 5,9 ms | 1,4 / 1,4 ms |
+| 10 MiB | 6,73 / 6,74 s | 177 / 184 ms | 7,5 / 11,8 ms | 5,1 / 5,0 ms |
+| 100 MiB | 67,5 / 67,5 s | 1,91 / 1,82 s | 57 / 87 ms | 43 / 43 ms |
+| 1 GiB | nije mjereno | 27,1 / 29,5 s | 0,61 / 0,91 s | 0,44 / 0,45 s |
 
 Vrijednosti su enkripcija / dekripcija. Biblioteka nema hibridnu funkciju, pa je
 njen hibrid zbir AES-GCM + RSA-OAEP + RSA-PSS jedno za drugim.
 
 - **Mali dokumenti (1 KiB):** vrijeme određuje RSA (potpis i odmotavanje ključa),
-  pa su osnovna i bitsliced verzija iste (~35 ms), a C je ~7× brži (5 ms).
+  pa su osnovna i bitsliced verzija iste (~17 ms), a C je ~7× brži (2,5 ms).
 - **Veliki dokumenti:** vrijeme određuju AES-GCM i SHA-256. Hibridna enkripcija
-  C verzije je od 100 MiB blizu biblioteke (88 naspram 91 ms; 1 GiB 1,20 naspram
-  0,90 s), jer se potpis računa istovremeno sa šifrovanjem. Dekripcija je ~1,6×
-  sporija (1 GiB 1,49 s), jer se potpis smije provjeriti tek nakon taga, pa
-  SHA-256 ide poslije AES-GCM-a.
-- **Bitsliced** je na 1 MiB 16–35× brži od osnovne verzije (dekripcija manje,
-  jer potpis ne ide uporedo), ali na 1 GiB ~40× sporiji od C-a (47,8 naspram 1,20 s).
+  C verzije je od 100 MiB samo ~1,3–1,4× sporija od biblioteke (57 naspram 43 ms;
+  1 GiB 0,61 naspram 0,44 s), jer se potpis računa istovremeno sa šifrovanjem.
+  Dekripcija je ~2× sporija (1 GiB 0,91 s), jer se potpis kod nas provjerava tek
+  nakon taga, pa SHA-256 ide poslije AES-GCM-a.
+- **Bitsliced** je na 1 MiB 16–26× brži od osnovne verzije (dekripcija manje,
+  jer potpis ne ide uporedo), ali na 1 GiB ~44× sporiji od C-a (27,1 naspram
+  0,61 s). Od 100 MiB do 1 GiB mu AES-GCM raste 12,6× umjesto 10,24×,
+  vjerovatno zbog zagrijavanja (nije mjereno).
 
 #### Sve faze po veličini dokumenta
 
 ![Vrijeme svake faze po veličini dokumenta, sve verzije](docs/benchmark/phases.png)
 
 - **RSA-OAEP omotavanje i odmotavanje** ne zavise od veličine dokumenta (uvijek
-  32 bajta ključa): C ~0,4 / 4,6 ms, Pythonov `pow` ~0,5 / 31 ms.
+  32 bajta ključa): C ~0,2 / 2,2 ms, Pythonov `pow` ~0,3 / 16 ms.
 - **RSA-PSS potpis i provjera** na velikim dokumentima traju isto u svim
-  verzijama (1 GiB ~0,67–0,79 s), jer ih određuje SHA-256 iz `hashlib`; RSA dio
+  verzijama (1 GiB ~0,32–0,35 s), jer ih određuje SHA-256 iz `hashlib`; RSA dio
   postaje zanemariv.
 - **AES-256-GCM** je jedina faza gdje se verzije razlikuju za redove veličine:
-  za 1 GiB osnovna ~22 min (procjena), bitsliced 44 s, C 1,14 s (~0,9 GB/s),
-  OpenSSL 0,23 s. Preostala razlika C ↔ OpenSSL (~5×) dolazi od AES instrukcija
+  za 1 GiB osnovna ~12 min (procjena), bitsliced 21,4 s, C 0,54 s (~2 GB/s),
+  OpenSSL 0,12 s. Preostala razlika C ↔ OpenSSL (~4–5×) dolazi od AES instrukcija
   procesora koje OpenSSL koristi, a mi algoritam namjerno računamo sami.
-- Traka p10–p90 je uska osim kod 1 GiB, gdje pojedina mjerenja odskaču zbog
-  memorije (dokument, šifrat i paket zauzimaju nekoliko GB).
+- Traka p10–p90 je uska osim kod 1 GiB, gdje pojedina mjerenja odskaču (npr.
+  AES-GCM dekripcija kod OpenSSL-a 0,12–0,34 s).
 
 #### Operacije za 1 MiB
 
 | Operacija | 1. Osnovna | 2. Bitsliced | 3. C | Biblioteka (OpenSSL) |
 | --- | --- | --- | --- | --- |
-| Generisanje RSA ključa | 1,18 s | 0,66 s | 0,15 s | 0,08 s |
-| RSA-PSS potpis | 32,6 ms | 36,4 ms | 6,0 ms | 2,6 ms |
-| AES-256-GCM enkripcija | 1,27 s | 33,5 ms | 7,6 ms | 0,24 ms |
-| RSA-OAEP omotavanje | 0,53 ms | 0,52 ms | 0,37 ms | 0,04 ms |
-| RSA-OAEP odmotavanje | 31,4 ms | 31,3 ms | 4,6 ms | 1,8 ms |
-| AES-256-GCM dekripcija | 1,27 s | 33,8 ms | 6,4 ms | 0,23 ms |
-| RSA-PSS provjera | 1,2 ms | 1,2 ms | 1,0 ms | 0,7 ms |
-| **Hibridna enkripcija** | **1,30 s** | **37,4 ms** | **7,0 ms** | **2,7 ms** |
-| **Hibridna dekripcija** | **1,30 s** | **81,0 ms** | **12,0 ms** | **2,7 ms** |
-| **Ubrzanje vs. osnovna** (enk + dek) | 1× | **~22×** | **~137×** | ~480× |
+| Generisanje RSA ključa | 1,09 s | 396 ms | 84 ms | 61 ms |
+| RSA-PSS potpis | 15,7 ms | 16,1 ms | 2,5 ms | 1,2 ms |
+| AES-256-GCM enkripcija | 663 ms | 25,0 ms | 3,3 ms | 0,11 ms |
+| RSA-OAEP omotavanje | 0,27 ms | 0,27 ms | 0,19 ms | 0,02 ms |
+| RSA-OAEP odmotavanje | 15,7 ms | 16,4 ms | 2,2 ms | 0,9 ms |
+| AES-256-GCM dekripcija | 666 ms | 24,7 ms | 3,3 ms | 0,11 ms |
+| RSA-PSS provjera | 0,61 ms | 0,61 ms | 0,49 ms | 0,32 ms |
+| **Hibridna enkripcija** | **685 ms** | **26,5 ms** | **3,5 ms** | **1,4 ms** |
+| **Hibridna dekripcija** | **685 ms** | **41,8 ms** | **5,9 ms** | **1,4 ms** |
+| **Ubrzanje vs. osnovna** (enk + dek) | 1× | **~20×** | **~145×** | ~507× |
 
-C verzija je ukupno ~3,5× sporija od OpenSSL-a, a kod RSA ~2,5×. Generisanje
+C verzija je ukupno ~3,5× sporija od OpenSSL-a, a kod RSA ~2,4×. Generisanje
 ključa jako varira od pokretanja do pokretanja (zavisi od toga koliko brzo se
 nađe prost broj).
 
@@ -363,8 +366,8 @@ pa je ovo glavno poređenje:
 
 ![Hibridna enkripcija i dekripcija: Ahialey et al. 2025 i DocCrypt (3. C) za iste veličine fajlova](docs/benchmark/literatura/literature-ahialey.png)
 
-**Murad i Rahouma 2021** — rezultati su u radu samo na graficima; jedini broj u
-tekstu je ~8 s za 500 MB sa dvostrukim AES-om, pa je poređenje grublje:
+**Murad i Rahouma 2021** — AES-RSA za 500 MB traje 3,77 / 3,50 s (tabele
+ispod slika 2 i 3 u radu). Grafikon prikazuje broj iz teksta, ~8 s za dvostruki AES:
 
 ![Enkripcija ~500 MB: Murad i Rahouma 2021 i DocCrypt (3. C)](docs/benchmark/literatura/literature-murad.png)
 
@@ -378,12 +381,12 @@ Svi brojevi zajedno:
 
 | Rad | Postavka u radu | Veličina | Rezultat u radu (enk / dek) | DocCrypt, 3. C (enk / dek) |
 | --- | --- | --- | --- | --- |
-| Ahialey et al., *Cureus J. Comput. Sci.* 2025, model RSA-AES | RSA-3072 + AES-256-GCM, Python 3.11.4, Intel i7-6600U 2,6 GHz, 8 GB, prosjek 100 mjerenja | 251,29 MB | 0,7052 / 0,7084 s | 0,26 / 0,37 s |
-| | | 503,61 MB | 1,7151 / 1,6326 s | 0,59 / 0,71 s |
-| | | 751,04 MB | 2,3526 / 2,2315 s | 0,88 / 1,17 s |
-| | | 1003,99 MB | 3,4216 / 2,8129 s (~293–357 MB/s) | 1,14 / 1,40 s (~720–880 MB/s) |
-| Murad i Rahouma, *Procedia Comput. Sci.* 194, 2021, model AES-RSA | AES + RSA (veličina ključa nije navedena), Python 3.9, Intel i7 2,59 GHz, 8 GB, 100 mjerenja | 100–500 MB | samo grafici; Double AES-RSA ~8 s za 500 MB | 0,59 s za 503,61 MB (RSA-3072, jednostruki AES) |
-| Sinha, *TIJER* 13(4), 2026, poruke | RSA-2048 OAEP + AES-256-GCM + RSA-PSS, Flask web aplikacija | kratke poruke | AES ~0,1 ms, RSA 5–50 ms, potpis ~10 ms | 1 KiB, RSA-2048: 1,73 / 1,74 ms ukupno (AES + OAEP + PSS) |
+| Ahialey et al., *Cureus J. Comput. Sci.* 2025, model RSA-AES | RSA-3072 + AES-256-GCM, Python 3.11.4, Intel i7-6600U 2,6 GHz, 8 GB, prosjek 100 mjerenja | 251,29 MB | 0,7052 / 0,7084 s | 0,14 / 0,21 s |
+| | | 503,61 MB | 1,7151 / 1,6326 s | 0,28 / 0,42 s |
+| | | 751,04 MB | 2,3526 / 2,2315 s | 0,42 / 0,63 s |
+| | | 1003,99 MB | 3,4216 / 2,8129 s (~293–357 MB/s) | 0,59 / 0,85 s (~1170–1700 MB/s) |
+| Murad i Rahouma, *Procedia Comput. Sci.* 194, 2021, model AES-RSA | AES + RSA (veličina ključa nije navedena), Python 3.9, Intel i7 2,59 GHz, 8 GB, 100 mjerenja | 100–500 MB | 3,768 / 3,502 s za 500 MB; dvostruki AES-RSA ~8 s | 0,28 / 0,42 s za 503,61 MB (RSA-3072, jednostruki AES) |
+| Sinha, *TIJER* 13(4), 2026, poruke | RSA-2048 OAEP + AES-256-GCM + RSA-PSS, Flask web aplikacija | kratke poruke | AES ~0,1 ms, RSA 5–50 ms, potpis ~10 ms | 1 KiB, RSA-2048: 0,91 / 0,90 ms ukupno (AES + OAEP + PSS) |
 
 Medijana od 9 mjerenja. Izvještaji i sva mjerenja su u
 [`docs/benchmark/literatura/`](docs/benchmark/literatura/).
@@ -391,20 +394,20 @@ Medijana od 9 mjerenja. Izvještaji i sva mjerenja su u
 **Tumačenje:**
 
 - **Ahialey et al. 2025** (najuporedivije): naša C verzija je na sve četiri
-  veličine brža, ~2,7–3,0× pri enkripciji i ~1,9–2,3× pri dekripciji. Posao je
+  veličine brža, ~5,1–6,1× pri enkripciji i ~3,3–3,9× pri dekripciji. Posao je
   uporediv: njihov model RSA-AES radi hash SHA3-256, RSA omotavanje i AES-GCM, a
   naš SHA-256 sa RSA-PSS potpisom, RSA omotavanje i AES-GCM (jedna RSA operacija
   više). Prednost je manja kod dekripcije jer mi potpis provjeravamo tek nakon
   GCM taga, pa SHA-256 ne ide uporedo sa AES-om.
-- **Murad i Rahouma 2021**: ~8 s naspram 0,59 s za ~500 MB (~14×), ali oni
-  šifruju dva puta (dvostruki AES), a broj je jedini koji navode u tekstu, pa je
-  ovo samo gruba orijentacija.
+- **Murad i Rahouma 2021**: sa jednostrukim AES-om 3,77 s naspram 0,28 s za
+  ~500 MB (~13,4×). Veličinu ključa i način rada ne navode, pa je ovo samo gruba
+  orijentacija.
 - **Sinha 2026**: za kratke poruke sa RSA-2048 smo brži u svakoj operaciji: AES
-  0,07 naspram ~0,1 ms, RSA privatna operacija 1,8 ms naspram 5–50 ms i potpis
-  2,1 naspram ~10 ms; cijeli hibridni korak traje ~1,7 ms.
+  0,03 naspram ~0,1 ms, RSA privatna operacija 0,8 ms naspram 5–50 ms i potpis
+  0,8 naspram ~10 ms; cijeli hibridni korak traje ~0,9 ms.
 - **Propusnost** (veličina fajla / vrijeme, MB/s) sažima isto za velike
-  fajlove: DocCrypt ~850–950 MB/s pri enkripciji i ~640–720 MB/s pri
-  dekripciji, Ahialey et al. ~290–360 MB/s, Murad i Rahouma ~62 MB/s.
+  fajlove: DocCrypt ~1700–1800 MB/s pri enkripciji i ~1170–1210 MB/s pri
+  dekripciji, Ahialey et al. ~290–360 MB/s, Murad i Rahouma ~133 MB/s.
 - **Ograničenje:** radovi su mjereni na drugim računarima (npr. Intel
   i7-6600U iz 2015), a mi na Apple M4, pa dio razlike dolazi od procesora, a ne
   od implementacije. Ono što poređenje pokazuje jeste da naša implementacija,
@@ -658,8 +661,9 @@ mjeri, na istim ključevima i istom nasumičnom dokumentu:
 Biblioteka `cryptography` (OpenSSL) mjeri iste faze kao referenca ako je
 instalirana (`pip install -e ".[dev]"`); `--no-reference` je isključuje. Ona nema
 hibridnu funkciju, pa je njen hibrid AES-GCM + OAEP + PSS jedno za drugim.
-Svaka faza se mjeri `--repeat` puta (default 5); osnovna verzija iznad 1 MiB
-jednom, a iznad `--max-python-size` (default 100 MiB) se preskače (oko 1,3 s po
+Prije prve faze ista operacija se ponavlja 0,3 s bez bilježenja, da procesor
+dostigne punu brzinu. Svaka faza se mjeri `--repeat` puta (default 5); osnovna verzija iznad 1 MiB
+jednom, a iznad `--max-python-size` (default 100 MiB) se preskače (oko 0,7 s po
 MiB). Veličine se zadaju kao `1KiB`, `10MiB`, `1GiB` ili u bajtovima.
 
 Svako pokretanje pravi novi folder `demo-out/benchmark/<datum-vrijeme>/`
@@ -819,6 +823,7 @@ I/O problemi (nepostojeći fajl, postojeći fajl bez `overwrite`) su `OSError`.
 
 | Funkcija | Opis |
 | --- | --- |
+| `benchmark.warm_up(operation, seconds=0.3)` | ponavlja operaciju bez mjerenja, da procesor dostigne punu brzinu prije prve faze |
 | `benchmark.measure_phase(phase, operation, iterations=5)` | izvrši operaciju `iterations` puta; vraća zadnji rezultat i `PhaseTiming` sa svim uzorcima (sekunde) |
 | `benchmark.benchmark_document(document, recipient_pub, recipient_priv, sender_priv, sender_pub, iterations=5)` | šest faza + dva hibrida sa trenutnom verzijom (`backend.use(...)`); vraća `BenchmarkResult` |
 | `benchmark.benchmark_keygen(key_size, iterations=3)` | generisanje RSA ključa |
@@ -862,10 +867,8 @@ doccrypt/
 ├── pyproject.toml          # zavisnosti, komande doccrypt-demo i doccrypt-benchmark, pytest
 ├── setup.py                # opcionalna C ekstenzija (_cfast)
 ├── README.md
-├── CLAUDE.md               # upute za Claude Code (komande, mapa koda, pravila)
 ├── TODO/
-│   ├── README.md           # urađeno i preostali posao
-│   └── PREZENTACIJA.md     # materijal za prezentaciju (slajdovi 12–25)
+│   └── README.md           # urađeno i preostali posao
 ├── src/doccrypt/
 │   ├── demo.py             # doccrypt-demo
 │   ├── crypto/
@@ -907,8 +910,9 @@ doccrypt/
 ├── literature/             # radovi sa kojima poredimo rezultate (Murad i Rahouma, Ahialey et al., Sinha)
 ├── upustva-za-pisanje/     # upute za laboratorijske vježbe i izvještaj
 ├── izvjestaj/              # pisani rad (LaTeX, ACM šablon acmart)
-│   ├── acmsmall-submission.tex # tekst rada
-│   ├── sample-base.bib     # literatura (BibTeX)
+│   ├── AdiDrakovac_RijadOkeric.tex # tekst rada
+│   ├── literatura.bib      # literatura (BibTeX)
+│   ├── slike/              # slike rada; grafikoni.py ih crta iz docs/benchmark/
 │   └── acmart.cls, ACM-Reference-Format.bst # klasa i stil citiranja
 ├── docs/demo/izlaz.txt     # primjer ispisa doccrypt-demo
 ├── docs/app/DocCrypt-uputstvo-aplikacija.pdf # ilustrovano uputstvo za aplikaciju
@@ -917,7 +921,10 @@ doccrypt/
 │   ├── phases.png          # sve faze po veličini
 │   ├── summary.txt         # medijana i p10–p90 po fazi i verziji
 │   ├── samples.csv         # sva pojedinačna mjerenja
-│   └── literatura/         # poređenje sa radovima: literature-*.png, izvještaji i mjerenja
+│   ├── mjerenja.py         # ponavlja sva mjerenja (~30 min, laptop na punjaču)
+│   ├── uslovi.txt          # napajanje i režim rada na početku i kraju mjerenja
+│   ├── literatura/         # poređenje sa radovima: literature-*.png, izvještaji i mjerenja
+│   └── slozenost/          # RSA po veličini ključa i mikromjerenja za analizu složenosti
 └── tests/                  # 498 testova
     ├── conftest.py         # zajednički ključevi i dokument
     ├── test_*.py           # po modulu (vidi odjeljak Testovi)
@@ -927,7 +934,7 @@ doccrypt/
 
 Ne ide u git (`.gitignore`): `.venv/`, `demo-out/` (fajlovi i izvještaji dema i
 mjerenja), `*.egg-info/`, `build/`, izgrađena C ekstenzija (`*.so`, `*.pyd`) i
-slajdovi (`*.pptx`), te pomoćni fajlovi i PDF prevođenja rada u `izvjestaj/`
+materijal za prezentaciju (`*.pptx`, `TODO/PREZENTACIJA.md`), te pomoćni fajlovi i PDF prevođenja rada u `izvjestaj/`
 (vlastiti `izvjestaj/.gitignore`).
 
 ## Sigurnost i ograničenja
@@ -956,4 +963,4 @@ slajdovi (`*.pptx`), te pomoćni fajlovi i PDF prevođenja rada u `izvjestaj/`
    benchmark rezultata u aplikaciji.
 2. **Analiza rezultata** za predaju: ispravnost algoritma, efikasnost po fazama i
    veličinama ulaza, kvalitet koda i jasnoća grafikona. Piše se kao rad u
-   `izvjestaj/` (LaTeX, `acmsmall-submission.tex`).
+   `izvjestaj/` (LaTeX, `AdiDrakovac_RijadOkeric.tex`).
