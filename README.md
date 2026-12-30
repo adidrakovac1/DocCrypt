@@ -281,7 +281,7 @@ Verzija se bira varijablom `DOCCRYPT_BACKEND=python|bitsliced|c`, opcijom
 | RAM | 16 GB |
 | Disk | 256 GB SSD |
 | Operativni sistem | macOS 27.2.1 |
-| Python | 3.15.2 |
+| Python | 3.15.3 |
 | C kompajler | Apple clang 21.0.0 (`-O3`) |
 
 Izmjereno skriptom [`docs/benchmark/mjerenja.py`](docs/benchmark/mjerenja.py),
