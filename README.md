@@ -190,8 +190,6 @@ latexmk -pdf AdiDrakovac_RijadOkeric.tex   # -> AdiDrakovac_RijadOkeric.pdf
 latexmk -c                             # briše pomoćne fajlove
 ```
 
-Pomoćni fajlovi i PDF nisu u gitu (`izvjestaj/.gitignore`).
-
 ## Kako radi (protokol)
 
 ```text
@@ -930,11 +928,6 @@ doccrypt/
     ├── test_benchmark.py   # benchmark, izvještaji, grafikoni, komanda
     └── speed_comparison.py, size_comparison.py   # starije skripte za mjerenje
 ```
-
-Ne ide u git (`.gitignore`): `.venv/`, `demo-out/` (fajlovi i izvještaji dema i
-mjerenja), `*.egg-info/`, `build/`, izgrađena C ekstenzija (`*.so`, `*.pyd`) i
-materijal za prezentaciju (`*.pptx`, `TODO/PREZENTACIJA.md`), upute za pisanje rada (`upustva-za-pisanje/`), te pomoćni fajlovi prevođenja rada u `izvjestaj/`
-(vlastiti `izvjestaj/.gitignore`).
 
 ## Sigurnost i ograničenja
 
