@@ -1,0 +1,666 @@
+%% Pisani rad o projektu DocCrypt.
+%% Sablon: ACM acmart (acmsmall). Prevodjenje: latexmk -pdf AdiDrakovac_RijadOkeric.tex
+%% Grafikoni: python slike/grafikoni.py (iz mjerenja u docs/benchmark/).
+%% Opcije sablona su [acmsmall,screen,anonymous,review]. Izostavljeno je samo
+%% "anonymous", da se vide autori. "review" ispisuje brojeve linija.
+%% "nonacm" izostavlja podatke o objavi (casopis, DOI, prava), jer se rad ne objavljuje.
+\documentclass[acmsmall,screen,review,nonacm,language=bosnian]{acmart}
+\AtBeginDocument{%
+  \providecommand\BibTeX{{%
+    Bib\TeX}}}
+
+\usepackage{float} %% [H]: tabele i slike stoje izmedju pasusa
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,fit,positioning}
+
+\graphicspath{{slike/}}
+
+%% Nazivi na bosanskom koje klasa i paketi ne prevode sami.
+\addto\captionsbosnian{%
+  \renewcommand{\tablename}{Tabela}%
+  \renewcommand{\refname}{Reference}%
+  \renewcommand{\keywordsname}{Klju\v{c}ne rije\v{c}i}%
+}
+\floatname{algorithm}{Algoritam}
+\algrenewcommand\algorithmicrequire{\textbf{Ulaz:}}
+\algrenewcommand\algorithmicensure{\textbf{Izlaz:}}
+\algrenewcommand\algorithmicif{\textbf{ako}}
+\algrenewcommand\algorithmicthen{\textbf{onda}}
+\algrenewcommand\algorithmicelse{\textbf{ina\v{c}e}}
+\algrenewcommand\algorithmicfor{\textbf{za}}
+\algrenewcommand\algorithmicdo{\textbf{radi}}
+\algrenewcommand\algorithmicend{\textbf{kraj}}
+\algrenewcommand\algorithmicreturn{\textbf{vrati}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\isjecak}[2]{{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.3pt}\fcolorbox{black!25}{white}{\includegraphics[#1]{#2}}}}
+\newcommand{\GF}{\mathrm{GF}}
+\newcommand{\concat}{\mathbin{\|}}
+
+\begin{document}
+\raggedbottom
+% acmsmall u natpis slike upisuje "Fig."; ovdje samo prevodimo tu rijec.
+\makeatletter\def\fnum@figure{Slika~\thefigure}\makeatother
+
+\title{Hibridna enkripcija dokumenata pomoću AES-GCM i RSA}
+
+\author{Adi Drakovac}
+\authornote{Both authors contributed equally to this research.}
+\email{adrakovac2@etf.unsa.ba}
+\author{Rijad Okerić}
+\email{rokeric1@etf.unsa.ba}
+\affiliation{%
+  \institution{Univerzitet u Sarajevu}
+  \city{Sarajevo}
+  \country{BiH}}
+
+\renewcommand{\shortauthors}{Drakovac i Okerić}
+
+\begin{abstract}
+Ovaj rad se bavi implementacijom i analizom hibridne enkripcije dokumenata, u kojoj se dokument šifruje simetričnim algoritmom AES-256-GCM, a samo kratki ključ algoritmom RSA-OAEP. Svaki dokument se dodatno potpisuje algoritmom RSA-PSS. Kada bi se cijeli dokument šifrovao RSA algoritmom, dekripcija bi trajala $O(nk^2)$, gdje je $n$ veličina dokumenta, a $k$ dužina ključa. Hibridni pristup to svodi na $O(n + k^3)$.
+
+U radu su implementirane tri verzije bez kriptografskih biblioteka: osnovna i \emph{bitsliced} verzija u Pythonu i verzija sa vlastitim C kodom. Mjerenja od 1~KiB do 1~GiB i sa ključevima od 2048 do 8192 bita slažu se sa teorijskom složenošću, uz odstupanje bitsliced verzije na najvećem dokumentu. Iako im je složenost ista, verzije se za 100~MiB razlikuju gotovo 1200 puta. C verzija šifruje i potpisuje 100~MiB za 57~ms, 1,3 puta sporije od OpenSSL-a na istom računaru, čije su operacije mjerene jedna za drugom. Dekripcija istog dokumenta je dva puta sporija nego kod OpenSSL-a.
+\end{abstract}
+
+\maketitle
+
+\section{Uvod}
+\label{sec:uvod}
+
+Ugovori, medicinski nalazi i ponude danas se šalju preko mreža i servisa kojima pošiljalac ne upravlja. Primalac takvog dokumenta mora biti siguran u tri stvari: da sadržaj niko drugi nije pročitao, da usput nije izmijenjen i da zaista dolazi od osobe koja se kao pošiljalac predstavlja. Simetrična šifra poput AES-a rješava prvi zahtjev i za velike dokumente, ali traži da obje strane unaprijed dijele tajni ključ. RSA~\cite{rivest1978} taj problem uklanja jer se šifruje javnim ključem, ali jedna RSA operacija prima svega nekoliko stotina bajtova i mnogo je sporija. Hibridna enkripcija zato dokument šifruje simetrično, a asimetrično samo kratki simetrični ključ. Digitalni potpis dodaje potvrdu porijekla.
+
+Hibridni sistemi se često opisuju i mjere, ali objavljena vremena teško je tumačiti. Kada se poredi nekoliko kombinacija šifara, svaka u jednoj implementaciji, dobije se koja je kombinacija brža na jednom računaru. Ne vidi se šta to vrijeme određuje: broj operacija koje algoritam traži, jezik u kojem je napisan, broj jezgara ili posebne instrukcije procesora. Da bismo te uticaje razdvojili, isti hibridni protokol smo implementirali tri puta, bez kriptografskih biblioteka, i mjerili ga na istim ključevima i dokumentima. Rad odgovara na tri pitanja:
+
+\begin{description}
+\item[RQ1] Koliko način implementacije (T-tabele u Pythonu, bitslicing, C sa nitima) mijenja vrijeme hibridne enkripcije i dekripcije kada su algoritam i njegova asimptotska složenost isti?
+\item[RQ2] Koja faza hibridnog postupka određuje ukupno vrijeme za dokumente od 1~KiB do 1~GiB i slaže li se izmjereni rast sa teorijskom složenošću?
+\item[RQ3] Koje izmjene paketa primalac otkriva kada napadač potpuno kontroliše vezu, a šta ostaje nezaštićeno?
+\end{description}
+
+Doprinos rada je empirijski. Prvo, pokazujemo da se za dokument od 100~MiB verzije iste složenosti razlikuju gotovo 1200 puta i objašnjavamo odakle razlika dolazi. Drugo, pokazujemo da redoslijed provjera kod primaoca ima mjerljivu cijenu: u našem dizajnu se potpis provjerava tek nakon GCM taga, a ne uporedo sa dekripcijom, pa je dekripcija sporija od enkripcije. Treće, kroz aplikaciju sa ugrađenim napadačem razdvajamo ono što štiti kriptografija od onoga što mora uraditi korisnik. Implementacija, testovi i sva mjerenja su u repozitoriju projekta~\cite{doccrypt}.
+
+Nakon pregleda literature slijede teoretska obrada algoritama i dizajn sistema. Zatim su prikazani rezultati evaluacije, diskusija i zaključak.
+
+\section{Pregled literature}
+\label{sec:literatura}
+
+Zaštita podataka koji se čuvaju u oblaku ili šalju preko tuđih servisa čest je predmet istraživanja. Simetrični algoritmi su brzi, ali traže siguran prenos ključa, dok asimetrični taj prenos rješavaju, ali su spori za velike podatke. Zato se u novijim radovima najčešće kombinuju. Osnovu ovog pregleda čine tri rada koja koriste AES i RSA kao i mi, a razlikuju se po tome šta ispituju: izbor simetrične šifre, izbor asimetričnog algoritma i upotrebu digitalnog potpisa. Tabela~\ref{tab:srodni} poredi ta tri rada i naše tri verzije prema metodi, propusnosti i ograničenjima. Računari su različiti, pa redoslijed nije rang algoritama.
+
+\begin{table}[H]
+\caption{Poređenje srodnih radova. Propusnost je izračunata iz veličine i vremena za najveći mjereni dokument. Crtica znači da podatak nije uporediv.}
+\label{tab:srodni}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llrrrl@{}}
+\toprule
+ & & \textbf{Podaci} & \multicolumn{2}{c}{\textbf{MB/s}} & \\
+\textbf{Rad} & \textbf{Metoda} & \textbf{[MB]} & \textbf{enk.} & \textbf{dek.} & \textbf{Ograničenje} \\
+\midrule
+Murad i Rahouma~\cite{murad2021} & AES + RSA & 500 & 133 & 143 & bez zaštite integriteta \\
+ & AES dva puta + RSA & 500 & 63 & 64 & dvostruko sporije \\
+\addlinespace
+Ahialey i sar.~\cite{ahialey2025} & AES-GCM + RSA & 1004 & 293 & 357 & bez potpisa i faza \\
+ & Blowfish + RSA & 1004 & 37 & 41 & spora simetrična šifra \\
+ & AES-GCM + ECC & 1004 & 383 & 390 & bez potpisa i faza \\
+\addlinespace
+Sinha i sar.~\cite{sinha2026} & AES-GCM + RSA + PSS & 0,001 & --- & --- & samo kratke poruke \\
+\addlinespace
+Ovaj rad, osnovna & AES-GCM + RSA + PSS & 105 & 1,6 & 1,6 & curenje kroz vrijeme \\
+Ovaj rad, bitsliced & AES-GCM + RSA + PSS & 1074 & 40 & 36 & curenje kroz vrijeme \\
+Ovaj rad, C & AES-GCM + RSA + PSS & 1004 & \textbf{1704} & \textbf{1174} & curenje kroz vrijeme \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Murad i Rahouma~\cite{murad2021} uporedili su dvoslojne i troslojne hibridne modele za zaštitu podataka u oblaku. U dvoslojnom modelu fajl se šifruje jednom, algoritmom DES, 3DES, Blowfish ili AES, a ključ se šifruje algoritmom RSA. U troslojnom se ista šifra primjenjuje dva puta, sa dva ključa. Modeli su implementirani u Pythonu i ispitani na fajlovima od 100 do 500~MB, a mjereni su vrijeme enkripcije i dekripcije i propusnost. Najbrži je bio AES-RSA, kojem je za 500~MB trebalo 3,77~s, dok je dvostruki AES-RSA trebao 7,96~s. Autori zato dvoslojni model preporučuju kada je važna brzina, a troslojni kada je važnija sigurnost. Nedostatak rada je što ne navodi dužine ključeva ni način rada šifre, a provjeru integriteta i porijekla podataka ne razmatra. Zato mi koristimo AES u jednom prolazu, a integritet i porijeklo štitimo GCM tagom i potpisom.
+
+Ahialey i saradnici~\cite{ahialey2025} ispitali su četiri modela, u kojima se AES-256-GCM i Blowfish-EAX kombinuju sa algoritmom RSA-3072 i sa eliptičkom krivom Curve25519. Integritet se dodatno provjerava sažetkom SHA3-256. Korišteni su folderi od 251 do 1004~MB sa tekstualnim, tabelarnim, slikovnim i zvučnim fajlovima, a pored brzine je NIST testovima ispitana i slučajnost šifrata. Najbolji rezultat imao je ECC-AES, sa 2,62~s za 1004~MB, a slijedi ga RSA-AES sa 3,42~s. Modeli sa Blowfishom trebali su više od 22~s. Slučajnost je kod svih modela bila slična. Rad, međutim, mjeri samo ukupno vrijeme, pa se ne vidi koliko od njega otpada na asimetrični dio, a potpis nije uključen. Algoritmi i dužina RSA ključa isti su kao naši, pa te veličine podataka preuzimamo za poređenje, a svaku fazu mjerimo posebno.
+
+Sinha i saradnici~\cite{sinha2026} razvili su sistem za sigurnu razmjenu poruka. Svaka poruka se šifruje algoritmom AES-256-GCM sa novim ključem, ključ se šifruje algoritmom RSA-2048-OAEP, a poruka se potpisuje algoritmom RSA-PSS. Privatni ključevi korisnika čuvaju se šifrovani lozinkom. Mjerenja na porukama od 1~KB pokazala su da AES traje 0,1~ms, a RSA operacije od 5 do 50~ms, pa kod kratkih poruka RSA čini gotovo cijelo vrijeme. Funkcionalni testovi potvrdili su da sistem odbija izmijenjene poruke i neispravne potpise. Autori kao nedostatak navode da sistem nema unaprijednu tajnost. Uz to, veliki podaci nisu ispitani, a zaštita od ponavljanja oslanja se na jedinstven nonce, koji ne sprečava ponovno slanje cijelog ispravnog paketa. Rad nema DOI oznaku, a vremena su navedena zaokruženo, pa ih koristimo samo kao orijentaciju. Naš rad koristi isti skup algoritama, ali ga ispituje i na velikim dokumentima, a primljene pakete pamti kako bi odbio ponovljene.
+
+Iz pregleda se vidi da se AES potvrđuje kao najbolji izbor za simetrični dio, a da udio RSA zavisi od veličine podataka. Ostaju dva otvorena pitanja. Radovi sa velikim fajlovima ne uključuju potpis, a rad sa potpisom mjeri samo kratke poruke, pa nije poznato koja faza određuje vrijeme kroz cijeli raspon veličina. Osim toga, sva tri rada mjere samo jednu implementaciju svakog algoritma, pa se ne vidi koliko ukupno vrijeme zavisi od načina na koji je algoritam napisan. Ovaj rad zato isti protokol sa potpisom implementira na tri načina i mjeri ga po fazama, na dokumentima od 1~KiB do 1~GiB.
+
+\section{Teoretska obrada algoritama}
+\label{sec:teorija}
+
+\subsection{Hibridna enkripcija sa potpisom}
+
+Neka su $(pk_B, sk_B)$ RSA ključevi primaoca, $(pk_A, sk_A)$ ključevi pošiljaoca, a $M$ dokument. Pošiljalac bira slučajni ključ $K$ od 256 bita i nonce $N$ od 96 bita i računa
+\begin{equation}
+\begin{aligned}
+\sigma &= \mathrm{PSS.Sign}(sk_A, M), &
+W &= \mathrm{OAEP.Enc}(pk_B, K), &
+(C, T) &= \mathrm{GCM.Enc}(K, N, A, M),
+\end{aligned}
+\label{eq:hibrid}
+\end{equation}
+gdje je $A$ pridruženi podatak koji se ne šifruje, ali ulazi u tag. Paket je $(v, W, N, C, T, \sigma)$, sa $v$ kao verzijom formata. Povjerljivost daje AES, integritet šifrata tag $T$, a porijeklo potpis $\sigma$.
+
+U jednačini~\eqref{eq:hibrid} se potpisuje otvoreni dokument, a potpis je u paketu čitljiv. Zbog toga onaj ko ima $pk_A$ može provjeriti pretpostavku o cijelom sadržaju dokumenta. Dobitak je što potpis i šifrovanje ne zavise jedno od drugog, pa se mogu računati istovremeno.
+
+\subsection{AES-GCM}
+
+AES-256 blok od 16 bajtova transformiše u 14 rundi, od kojih svaka (osim posljednje) sadrži zamjenu bajtova S-boxom, pomjeranje redova, miješanje kolona i dodavanje ključa runde~\cite{fips197}. U načinu rada GCM~\cite{sp80038d} šifruju se uzastopne vrijednosti brojača, a rezultat se sabira sa podacima operacijom XOR:
+\begin{equation}
+C_i = M_i \oplus \mathrm{AES}_K(N \concat \langle i+1\rangle_{32}), \qquad i = 1, \dots, m.
+\label{eq:ctr}
+\end{equation}
+Blokovi su nezavisni, što omogućava paralelno računanje. Tag se dobija funkcijom GHASH, koja blokove posmatra kao elemente polja $\GF(2^{128})$ i računa polinom u tački $H = \mathrm{AES}_K(0^{128})$. Za blokove $X_1,\dots,X_t$ (pridruženi podaci, šifrat i dužine) vrijedi
+\begin{equation}
+Y_0 = 0, \qquad Y_i = (Y_{i-1} \oplus X_i)\cdot H, \qquad T = Y_t \oplus \mathrm{AES}_K(N \concat \langle 1 \rangle_{32}).
+\label{eq:ghash}
+\end{equation}
+Rekurzija izgleda sekvencijalno, ali je polinom moguće podijeliti. Ako je $G$ vrijednost GHASH-a za dio od $r$ blokova izračunata od nule, a $Y$ stanje prije tog dijela, stanje nakon njega je
+\begin{equation}
+Y' = Y\cdot H^{r} \oplus G .
+\label{eq:spajanje}
+\end{equation}
+Na jednačini~\eqref{eq:spajanje} počivaju obje naše paralelne verzije. Sigurnost GCM-a zahtijeva da se par $(K, N)$ nikada ne ponovi; mi za svaki dokument generišemo oba. Broj rundi i veličina bloka su stalni, pa su i AES-CTR i GHASH linearni, $O(n)$.
+
+\subsection{RSA, OAEP i PSS}
+
+Za proste $p$ i $q$, $n = pq$ i $ed \equiv 1 \pmod{\mathrm{lcm}(p-1, q-1)}$, javna operacija je $x^e \bmod n$, a privatna $x^d \bmod n$~\cite{rivest1978}. Eksponent $e = 65537$ ima samo dvije jedinice, pa je javna operacija jeftina, dok $d$ ima približno onoliko bita koliko i $n$. Privatna operacija se zato računa po modulima $p$ i $q$ i spaja kineskim teoremom o ostacima (CRT):
+\begin{equation}
+\begin{gathered}
+m_p = x^{d \bmod (p-1)} \bmod p, \qquad m_q = x^{d \bmod (q-1)} \bmod q, \\
+x^d \bmod n = m_q + q\,\bigl(q^{-1}(m_p - m_q) \bmod p\bigr).
+\end{gathered}
+\label{eq:crt}
+\end{equation}
+RSA bez dopune je deterministički i algebarski savitljiv. OAEP poruku prije šifrovanja miješa sa slučajnim nizom, a PSS potpisuje sažetak dokumenta zajedno sa slučajnim saltom. Obje koristimo sa SHA-256 i prema standardu PKCS~\#1~\cite{rfc8017}.
+
+Prosti brojevi se traže slučajnim izborom neparnih kandidata i testom Miller--Rabin. Broj rundi testa zavisi od veličine kandidata i preuzet je iz standarda FIPS~186-5~\cite{fips1865}; za $p$ i $q$ od 1536 bita dovoljne su četiri. Jedna runda je modularno stepenovanje, dakle $O(k^3)$.
+
+\subsection{Vremenska i prostorna složenost}
+\label{sec:slozenost}
+
+Složenost izražavamo kroz dvije veličine: $n$ je veličina dokumenta u bajtovima, a $k$ dužina RSA modula u bitima. Tabela~\ref{tab:slozenost} daje vrijeme u najboljem, prosječnom i najgorem slučaju i dodatnu memoriju za svaki algoritam. Sve tri verzije implementacije imaju istu složenost i razlikuju se samo u konstanti.
+
+\begin{table}[H]
+\caption{Vremenska i prostorna složenost implementiranih algoritama. $n$ je veličina dokumenta, $k$ dužina RSA modula, $z$ broj zapamćenih paketa. Memorija je dodatna, bez ulaza i izlaza.}
+\label{tab:slozenost}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{3}{c}{\textbf{Vrijeme}} &  \\
+\textbf{Algoritam} & \textbf{najbolje} & \textbf{prosječno} & \textbf{najgore} & \textbf{Memorija} \\
+\midrule
+AES-256-CTR & $O(n)$ & $O(n)$ & $O(n)$ & $O(1)$ \\
+GHASH & $O(n)$ & $O(n)$ & $O(n)$ & $O(1)$ \\
+AES-256-GCM & $O(n)$ & $O(n)$ & $O(n)$ & $O(1)$ \\
+SHA-256 & $O(n)$ & $O(n)$ & $O(n)$ & $O(1)$ \\
+\addlinespace
+RSA javna operacija (omotavanje) & $O(k^2)$ & $O(k^2)$ & $O(k^2)$ & $O(k)$ \\
+RSA privatna operacija (odmotavanje) & $O(k^3)$ & $O(k^3)$ & $O(k^3)$ & $O(k)$ \\
+RSA-PSS potpis & $O(n + k^3)$ & $O(n + k^3)$ & $O(n + k^3)$ & $O(k)$ \\
+RSA-PSS provjera & $O(n + k^2)$ & $O(n + k^2)$ & $O(n + k^2)$ & $O(k)$ \\
+Generisanje RSA ključa & $O(k^3)$ & $O(k^4)$ & neograničeno & $O(k)$ \\
+\addlinespace
+Provjera ponovljenog paketa & $O(1)$ & $O(1)$ & $O(z)$ & $O(z)$ \\
+\addlinespace
+\textbf{Hibridna enkripcija} & $O(n + k^3)$ & $O(n + k^3)$ & $O(n + k^3)$ & $O(n + k)$ \\
+\textbf{Hibridna dekripcija} & $O(n + k^3)$ & $O(n + k^3)$ & $O(n + k^3)$ & $O(n + k)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Za simetrične algoritme najbolji i najgori slučaj su isti, jer broj koraka zavisi samo od dužine podataka, a ne od sadržaja. Među kriptografskim postupcima razlikuju se samo kod generisanja ključa: prvi kandidat može biti prost, a teorijski se traženje ne mora završiti ni nakon proizvoljno mnogo pokušaja. Primljeni paketi se pamte u heš-skupu, pa je provjera ponavljanja u prosjeku $O(1)$. Vrijeme dekripcije u tabeli vrijedi za ispravan paket. Paket sa pogrešnom verzijom odbija se odmah, sa pogrešnim ključem nakon $O(k^3)$, a sa izmijenjenim šifratom nakon $O(n + k^3)$ operacija.
+
+Tabela pokazuje i zašto je hibridni pristup potreban. Kada bi se cijeli dokument šifrovao RSA algoritmom, trebalo bi $O(n/k)$ blokova, pa bi dekripcija trajala $O(n/k)\cdot O(k^3) = O(nk^2)$. Hibridna dekripcija umjesto proizvoda ima zbir, $O(n + k^3)$, jer se RSA izvodi jednom, bez obzira na veličinu dokumenta.
+
+Ako sa $T_{\mathrm{G}}$, $T_{\mathrm{H}}$, $T_{\mathrm{priv}}$ i $T_{\mathrm{pub}}$ označimo vrijeme AES-GCM-a, SHA-256 i dvije RSA operacije, za velike dokumente u paralelnim verzijama približno vrijedi
+\begin{align}
+T_{\mathrm{enc}} &\approx \max\bigl(T_{\mathrm{G}}(n),\; T_{\mathrm{H}}(n) + T_{\mathrm{priv}}(k)\bigr) + T_{\mathrm{pub}}(k), \label{eq:tenc}\\
+T_{\mathrm{dec}} &\approx T_{\mathrm{priv}}(k) + T_{\mathrm{G}}(n) + T_{\mathrm{H}}(n) + T_{\mathrm{pub}}(k). \label{eq:tdec}
+\end{align}
+Oba izraza su $O(n + k^3)$, ali enkripcija plaća duži od dva linearna posla, a dekripcija njihov zbir. Razlika potiče od našeg dizajna: potpis se provjerava tek nakon taga. Moglo bi se i uporedo, ako se dokument zadrži dok sve provjere ne prođu.
+
+\section{Dizajn sistema i implementacija}
+\label{sec:implementacija}
+
+Implementacija, nazvana DocCrypt, pisana je u Pythonu 3 (oko 7900 linija), a vremenski kritični dijelovi i u C-u (658 linija). Za kriptografiju se iz standardne biblioteke koriste samo SHA-256 i PBKDF2 (\textit{hashlib}) i generator slučajnih bajtova operativnog sistema (\textit{os.urandom}). Interfejs je napravljen bibliotekom Tkinter, a grafikoni bibliotekom Matplotlib. Biblioteka \textit{cryptography}, koja poziva OpenSSL, služi isključivo kao referenca u testovima i mjerenjima.
+
+\subsection{Organizacija projekta}
+\label{sec:alati}
+
+Kod je u direktoriju \textbf{src/doccrypt/}. Poddirektorij \textbf{crypto/} sadrži protokol, potpise i ključeve, a \textbf{crypto/primitives/} algoritme AES, GCM i RSA u sve tri verzije. U \textbf{files/} je čitanje i upis fajlova i paketa, a u \textbf{app/} desktop aplikacija sa mrežnim dijelom, relej serverom i napadačem. Mjerenja izvodi \textbf{benchmark/}, a tabele i grafikone pravi \textbf{reports/}. Testovi su u direktoriju \textbf{tests/}, a sirova mjerenja u \textbf{docs/benchmark/}. Repozitorij je javan~\cite{doccrypt}: {\urlstyle{same}\url{https://github.com/adidrakovac1/DocCrypt}}.
+
+\subsection{Protokol i format paketa}
+
+Slika~\ref{fig:protokol} prikazuje tok dokumenta. Pridruženi podatak $A$ sadrži verziju formata i nazive algoritama, pa napadač ne može neprimjetno promijeniti ni te oznake. Paket se zapisuje kao JSON sa binarnim poljima u Base64 obliku. Čitanje je strogo: odbijaju se nepoznata, ponovljena i nedostajuća polja, neispravan Base64 i pogrešne dužine.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize, >={Stealth[length=1.6mm]},
+  op/.style={draw, rounded corners=1.5pt, minimum height=6mm, text width=33mm, align=center},
+  dat/.style={draw, fill=black!6, minimum height=5.2mm, text width=21mm, align=center},
+  chk/.style={draw, rounded corners=1.5pt, minimum height=6mm, text width=38mm, align=center}]
+\node (al) {\textbf{Pošiljalac}};
+\node[op, below=2mm of al] (sig) {PSS potpis ključem $sk_A$};
+\node[op, below=3.4mm of sig] (gcm) {AES-256-GCM, novi $K$ i $N$};
+\node[op, below=3.4mm of gcm] (wrap) {OAEP omotavanje ključa $K$};
+\node[right=17mm of al, text width=21mm, align=center] (pk) {\textbf{Paket}};
+\node[dat] (d1) at (pk |- sig) {potpis $\sigma$};
+\node[dat] (d2) at (pk |- gcm) {$N$, $C$, $T$};
+\node[dat] (d3) at (pk |- wrap) {omotani ključ $W$};
+\node[right=20mm of pk, text width=38mm, align=center] (bo) {\textbf{Primalac}};
+\node[chk, below=2mm of bo] (c1) {1. struktura i verzija};
+\node[chk, below=3.4mm of c1] (c2) {2. OAEP: $W$, $sk_B \rightarrow K$};
+\node[chk, below=3.4mm of c2] (c3) {3. GCM: tag $T$, pa $C \rightarrow M$};
+\node[chk, below=3.4mm of c3] (c4) {4. PSS: potpis $\sigma$, $pk_A$};
+\node[below=3mm of c4] (doc) {dokument $M$};
+\node[text width=33mm, align=center] (m) at (al |- doc) {};
+\node[draw=none] (inm) at (wrap |- c4) {dokument $M$, ključ $pk_B$};
+\draw[->] (inm.west) -- ++(-9mm,0) |- (sig.west);
+\draw[->] (inm.west) -- ++(-9mm,0) |- (gcm.west);
+\draw[->] (inm) -- (wrap);
+\draw[->] (sig) -- (d1); \draw[->] (gcm) -- (d2); \draw[->] (wrap) -- (d3);
+\draw[->] (c1) -- (c2); \draw[->] (c2) -- (c3); \draw[->] (c3) -- (c4); \draw[->] (c4) -- (doc);
+\node[draw, dashed, rounded corners=2pt, inner sep=2mm, fit=(d1)(d2)(d3)] (box) {};
+\draw[->, thick] (box.east |- c1) -- node[above, font=\scriptsize] {mreža} (c1.west);
+\end{tikzpicture}
+\caption{Tok dokumenta od pošiljaoca do primaoca. Provjere kod primaoca idu redom, a dokument se vraća tek nakon četvrte.}
+\Description{Dijagram u tri kolone. Pošiljalac potpisuje dokument, šifruje ga algoritmom AES-256-GCM i omotava ključ algoritmom RSA-OAEP. Paket sadrži potpis, nonce, šifrat, tag i omotani ključ. Primalac redom provjerava strukturu, odmotava ključ, provjerava tag i provjerava potpis.}
+\label{fig:protokol}
+\end{figure}
+
+Algoritmi~\ref{alg:enc} i~\ref{alg:dec} daju pseudokod. Kod prijema su dvije odluke bitne za sigurnost. Pogrešan primalac i izmijenjen šifrat daju istu grešku sa istom porukom, kako napadač iz odgovora ne bi saznao koja je provjera pala. Druga je da se nijedan bajt dokumenta ne vraća prije nego što prođu sve provjere.
+
+Pretpostavljamo napadača koji potpuno kontroliše vezu: može čitati, mijenjati, zadržati, ponoviti ili ubaciti bilo koji paket i predstaviti se tuđim imenom. Ne može razbiti AES, RSA ni SHA-256 i nema pristup uređajima ni privatnim ključevima. Protokol pri tome pretpostavlja da primalac već ima ispravan javni ključ pošiljaoca, a kako do njega dolazi, opisuje odjeljak~\ref{sec:aplikacija}.
+
+\begin{algorithm}[H]
+\caption{Hibridna enkripcija sa potpisom}
+\label{alg:enc}
+\begin{algorithmic}[1]
+\Require dokument $M$, javni ključ primaoca $pk_B$, privatni ključ pošiljaoca $sk_A$
+\Ensure paket $(v, W, N, C, T, \sigma)$\quad(vrijeme $O(n+k^3)$, memorija $O(n+k)$, $n=|M|$)
+\State $K \gets$ 32 slučajna bajta;\quad $N \gets$ 12 slučajnih bajtova
+\State $A \gets$ \textit{doccrypt/v1/AES-256-GCM+RSA-OAEP-SHA256+RSA-PSS-SHA256}
+\State \textbf{istovremeno} (za $|M| \ge 128$~KiB, osim u osnovnoj verziji):
+\State \quad $(C, T) \gets \mathrm{GCM.Enc}(K, N, A, M)$ \Comment{$O(n)$}
+\State \quad $\sigma \gets \mathrm{PSS.Sign}(sk_A, M)$ \Comment{$O(n + k^3)$}
+\State $W \gets \mathrm{OAEP.Enc}(pk_B, K)$ \Comment{$O(k^2)$}
+\State \Return $(1, W, N, C, T, \sigma)$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[H]
+\caption{Prijem: provjera i dekripcija}
+\label{alg:dec}
+\begin{algorithmic}[1]
+\Require paket $(v, W, N, C, T, \sigma)$, privatni ključ primaoca $sk_B$, javni ključ pošiljaoca $pk_A$
+\Ensure dokument $M$ ili greška\quad(vrijeme $O(n+k^3)$, memorija $O(n+k)$)
+\If{verzija, tipovi ili dužine polja nisu ispravni} \Return \textit{NeispravanPaket} \EndIf
+\State $K \gets \mathrm{OAEP.Dec}(sk_B, W)$ \Comment{$O(k^3)$}
+\If{odmotavanje nije uspjelo \textbf{ili} $|K| \ne 32$} \Return \textit{GreškaDekripcije} \EndIf
+\State $(M', T') \gets \mathrm{GCM.Dec}(K, N, A, C)$ \Comment{$O(n)$}
+\If{$T' \ne T$} \Return \textit{GreškaDekripcije} \Comment{ista poruka kao u koraku 3} \EndIf
+\If{\textbf{nije} $\mathrm{PSS.Verify}(pk_A, M', \sigma)$} \Return \textit{NeispravanPotpis} \Comment{$O(n+k^2)$} \EndIf
+\State \Return $M'$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Implementacija algoritma AES-GCM}
+\label{sec:verzije}
+
+Sve verzije imaju isti javni interfejs i za iste ulaze daju iste bajtove, pa paket jedne verzije otvara svaka druga.
+
+Osnovna verzija je pisana u Pythonu i radi blok po blok. Runda AES-a je svedena na 16 čitanja iz četiri T-tabele koje spajaju S-box, pomjeranje redova i miješanje kolona. Množenje sa $H$ iz jednačine~\eqref{eq:ghash} je linearno, pa se za svaki ključ unaprijed izračuna 16 tabela po 256 vrijednosti. Blok tada traži 16 čitanja umjesto petlje od 128 koraka.
+
+Bitsliced verzija ostaje u Pythonu, ali mijenja raspored podataka. Stanje svih blokova se čuva kao 128 bitskih ravni, gdje je svaka ravan jedan cijeli broj čiji $j$-ti bit pripada $j$-tom bloku. Python radi sa cijelim brojevima proizvoljne dužine, pa jedna operacija XOR ili AND odjednom obrađuje do 65\,536 blokova. S-box je kolo Boyara i Peralte~\cite{boyar2012}, koje u našem kodu ima 98 operacija XOR i 34 operacije AND. Pomjeranje redova postaje preimenovanje ravni i ne košta ništa. Dokumenti od 128~KiB naviše dijele se na radne procese, jer Python niti zbog globalnog zaključavanja interpretera (GIL) ne bi radile uporedo.
+
+C verzija koristi iste T-tabele i GHASH tabele, ali u prevedenom kodu, i vlastito modularno stepenovanje. Dokument se dijeli na dijelove od 1~MiB koje niti uzimaju iz zajedničkog brojača (algoritam~\ref{alg:gcm}). Brza jezgra tako obrade više dijelova od sporih, što je na procesoru sa dvije vrste jezgara bolje od jednake podjele. Kod oslobađa GIL, pa potpis i dvije polovine iz jednačine~\eqref{eq:crt} idu u posebnim nitima.
+
+\begin{algorithm}[H]
+\caption{Paralelni AES-GCM u C verziji}
+\label{alg:gcm}
+\begin{algorithmic}[1]
+\Require ključ $K$, nonce $N$, pridruženi podatak $A$, podaci $M$ podijeljeni na dijelove $M_0, \dots, M_{c-1}$ od $r = 65\,536$ blokova (posljednji može biti kraći)
+\Ensure šifrat $C$, tag $T$\quad(vrijeme $O(n/P + c)$ na $P$ jezgara)
+\State $H \gets \mathrm{AES}_K(0^{128})$;\quad izračunaj GHASH tabele za $H$
+\For{\textbf{svaki} dio $j$, na prvoj slobodnoj niti}
+  \State $C_j \gets M_j \oplus{}$ tok ključa od brojača $2 + jr$ \Comment{jednačina \eqref{eq:ctr}}
+  \State $G_j \gets$ GHASH dijela $C_j$ od početnog stanja $0$ \Comment{u istom prolazu}
+\EndFor
+\State $Y \gets$ GHASH pridruženog podatka $A$;\quad izračunaj $H^r$ kvadriranjem
+\For{$j = 0, \dots, c-1$}
+  \State $Y \gets Y \cdot H^{r_j} \oplus G_j$ \Comment{jednačina \eqref{eq:spajanje}; $r_j$ je broj blokova u dijelu $j$}
+\EndFor
+\State $Y \gets (Y \oplus \text{dužine } |A|, |C|)\cdot H$
+\State \Return $C$, $T = Y \oplus \mathrm{AES}_K(N \concat \langle 1\rangle_{32})$
+\end{algorithmic}
+\end{algorithm}
+
+Dokument ima $\lceil n/16 \rceil$ blokova. Svaki prolazi 14 rundi sa po 16 čitanja iz tabela, a GHASH traži još 16 čitanja, umjesto 128 koraka po bitima. Broj operacija po bloku je stalan, pa je vrijeme $O(n)$. Tabele za GHASH imaju $16 \cdot 256$ vrijednosti, ukupno 64~KiB, i ne zavise od $n$, što daje $O(1)$ dodatne memorije.
+
+Bitsliced verzija ima istu složenost, ali posao drugačije raspoređuje. Segment od najviše 65\,536 blokova traži $14 \cdot 16 \cdot 132 = 29\,568$ operacija za S-box, uz XOR operacije za miješanje kolona i ključ. Taj broj je isti za 128 i za 65\,536 blokova. Raste samo dužina cijelih brojeva nad kojima se operacije izvode, a po njima prolazi C kod interpretera. GHASH i u ovoj verziji ide blok po blok kroz Python petlju. Za 1~MiB u jednom procesu bitslicing vrijeme AES-CTR-a smanjuje sa 615 na 44~ms, dok GHASH ostaje na 48~ms, pa je ubrzanje cijelog AES-GCM-a sedam umjesto 14 puta.
+
+Na $P$ jezgara AES-GCM u C verziji traje $O(n/P + c)$, gdje je $c$ broj dijelova od 1~MiB. Drugi član je spajanje po jednačini~\eqref{eq:spajanje}, jedno množenje u $\GF(2^{128})$ po dijelu. Za 1~GiB to je 1024 množenja naspram 67 miliona blokova, pa je praktično zanemarivo. SHA-256 se ne može podijeliti jer svaki korak zavisi od prethodnog. Ukupna memorija protokola je $O(n + k)$, jer se cijeli dokument drži u memoriji kako se nijedan dio ne bi vratio prije provjere.
+
+\subsection{Implementacija algoritma RSA}
+
+Osnovna i bitsliced verzija za stepenovanje koriste Pythonovu funkciju \textit{pow}. C verzija ima vlastito stepenovanje (algoritam~\ref{alg:modexp}), koje radi sa riječima od 64 bita. Montgomeryjevo množenje računa $abR^{-1} \bmod n$ za $R = 2^{64s}$ bez dijeljenja, a koristimo organizaciju CIOS, u kojoj se množenje i redukcija smjenjuju po riječima~\cite{koc1996}. Eksponent se čita u prozorima od pet bita.
+
+U svim verzijama privatna operacija prije stepenovanja množi ulaz slučajnom vrijednošću $r^e$ (engl. \emph{blinding}), što otežava napade mjerenjem vremena~\cite{kocher1996}, a rezultat na kraju provjerava javnim eksponentom. Ta provjera sprečava da greška u jednoj CRT polovini otkrije faktore modula. Privatni ključ se na disk snima u formatu PKCS~\#8, šifrovan ključem koji se iz lozinke izvodi funkcijom PBKDF2 sa 600\,000 iteracija.
+
+Neka modul ima $s = k/64$ riječi. Jedno Montgomeryjevo množenje izvodi $2s^2 + s$ množenja riječi~\cite{koc1996}, dakle $O(k^2)$. Eksponent od $k$ bita sa prozorom od pet bita traži $k$ kvadriranja, oko $k/5$ množenja i 30 množenja za tabelu:
+\begin{equation}
+Q(k) \approx \left(\tfrac{6}{5}k + 30\right)\left(2s^2 + s\right) = O(k)\cdot O(k^2) = O(k^3).
+\label{eq:modexp}
+\end{equation}
+CRT umjesto jednog stepenovanja dužine $k$ radi dva dužine $k/2$. To je i dalje $O(k^3)$, ali sa četiri puta manje posla, a u dvije niti sa približno osam puta kraćim vremenom. Za $k = 3072$ jednačina~\eqref{eq:modexp} predviđa omjer $Q(3072)/Q(1536) \approx 7{,}9$, a izmjereni je $11{,}00 / 1{,}36 = 8{,}1$.
+
+\begin{algorithm}[H]
+\caption{Modularno stepenovanje $x^d \bmod n$ sa prozorom od pet bita}
+\label{alg:modexp}
+\begin{algorithmic}[1]
+\Require baza $x$, eksponent $d$, neparan modul $n$ od $s$ riječi, $R = 2^{64s}$
+\Ensure $x^d \bmod n$\quad(vrijeme $O(k^3)$ za eksponent od $k$ bita, memorija $O(k)$)
+\State $t_0 \gets R \bmod n$;\quad $t_1 \gets xR \bmod n$ \Comment{Montgomeryjev oblik}
+\For{$i = 2, \dots, 31$} $t_i \gets \mathrm{MontMul}(t_{i-1}, t_1)$ \EndFor
+\State $a \gets t_0$
+\For{\textbf{svaki} prozor $w$ eksponenta $d$, od najviših bita}
+  \State pet puta $a \gets \mathrm{MontMul}(a, a)$ \Comment{prvi prozor može biti kraći}
+  \If{$w \ne 0$} $a \gets \mathrm{MontMul}(a, t_w)$ \EndIf
+\EndFor
+\State \Return $\mathrm{MontMul}(a, 1)$
+\end{algorithmic}
+\end{algorithm}
+
+Javni eksponent $e = 65537$ ima uvijek 17 bita, pa je broj množenja stalan i ostaje $O(k^2)$. Analiza ovdje otkriva i neefikasnost našeg koda. Funkcija u C-u za $e$ svejedno pravi tabelu i ukupno izvede 57 množenja, dok je dovoljno 17. Zato je C na javnoj operaciji samo 1,4 puta brži od Pythona, a na privatnoj sedam puta.
+
+Pri generisanju ključa slučajan neparan broj od $k/2$ bita je prost sa vjerovatnoćom približno $2/\ln 2^{k/2}$, pa je očekivani broj kandidata $O(k)$. Kako test Miller--Rabin košta $O(k^3)$, očekivano vrijeme je $O(k)\cdot O(k^3) = O(k^4)$. Za 1536 bita to su u prosjeku 532 kandidata po prostom broju. Prethodna provjera djeljivosti prostim brojevima ispod 20\,000 odbaci 89\,\% neparnih brojeva, pa ih na skupi test stigne oko 60. To smanjuje konstantu, ali ne i složenost. Paralelne verzije ispituju serije od po 200 kandidata na svakom jezgru. Na deset jezgara to je 2000 kandidata i u prosjeku 3,8 prostih brojeva, pa jedna serija najčešće da oba. Vrijeme je zbog toga ujednačenije: raspon p10--p90 je 380--424~ms u bitsliced verziji, a 0,3--1,3~s u osnovnoj.
+
+\subsection{Desktop aplikacija}
+\label{sec:aplikacija}
+
+Biblioteka sama ne odgovara na pitanje odakle primaocu ispravan javni ključ pošiljaoca. Aplikacija \textit{doccrypt-app} taj dio postupka čini vidljivim. Iz početnog prozora (slika~\ref{fig:home}) otvaraju se uređaji i, ako se izabere rad sa napadačem, prozor napadača Eve. Svaki prozor ima svoj ključ, mrežni port i folder i ponaša se kao poseban računar, a ista aplikacija radi i između stvarnih računara.
+
+\begin{figure}[H]
+\centering
+\isjecak{width=0.425\linewidth}{home-nacin}\hfill
+\isjecak{width=0.555\linewidth}{home-prozori}
+\caption{Početni prozor. Lijevo je izbor načina rada i verzije implementacije, a desno spisak otvorenih prozora.}
+\Description{Dva dijela početnog prozora: izbor rada sa napadačem i verzije C, te tabela u kojoj su otvoreni Alice, Bob i Eve.}
+\label{fig:home}
+\end{figure}
+
+Uređaji se u lokalnoj mreži pronalaze UDP objavama, a dokumenti idu preko TCP veze. Kada se neko spoji, korisnik zahtjev prihvata ili odbija, nakon čega strane razmjenjuju javne ključeve. Prozor tada prikazuje otisak tuđeg ključa, prvih 96 bita SHA-256 sažetka, i traži da ga korisnici uporede naglas. Slanje je moguće tek kada potvrde obje strane (slika~\ref{fig:alice}).
+
+\begin{figure}[H]
+\centering
+\isjecak{width=0.97\linewidth}{alice-uredjaji}
+
+\smallskip
+\isjecak{width=0.97\linewidth}{alice-veza}
+\caption{Aličin prozor: uređaji pronađeni u mreži i veza sa potvrđenim otiscima. „Bob“ postoji dva puta jer se i Eve tako predstavlja.}
+\Description{Gore je lista uređaja sa dva reda Bob, dolje otisak Bobovog ključa i poruka da su obje strane potvrdile otiske.}
+\label{fig:alice}
+\end{figure}
+
+Ime fajla putuje unutar šifrovanog i potpisanog dijela. Primalac pamti primljene pakete i ponovljen odbija, a pošiljalac za svaki paket dobija potvrdu sa ishodom (slika~\ref{fig:ishodi}).
+
+\begin{figure}[H]
+\centering
+\isjecak{width=0.99\linewidth}{alice-ishodi}
+\caption{Ishodi tri poslana dokumenta kod Alice. Prvi je primljen, a druga dva je Eve usput izmijenila, pa su odbijena sa različitim razlozima.}
+\Description{Tabela u kojoj je ugovor.pdf primljen i provjeren, a racun.xlsx i izvjestaj.docx odbijeni.}
+\label{fig:ishodi}
+\end{figure}
+
+Kada uređaji nisu u istoj mreži, oba se spajaju prema van na relej server, koji ih upari po kodu sobe i dalje samo prosljeđuje bajtove. Server vidi adrese, vrijeme i veličine, ali ne sadržaj, i u pogledu izmjena nema veće mogućnosti od Eve.
+
+Eve se u mreži objavi pod imenom stvarnog uređaja i vezu žrtve prosljeđuje dalje (slika~\ref{fig:eve}). U prvom načinu rada prosljeđuje prave ključeve i može pročitati samo šifrat. U drugom objema stranama podmeće vlastiti ključ.
+
+\begin{figure}[H]
+\centering
+\isjecak{width=0.8\linewidth}{eve-uredjaji}
+
+\smallskip
+\isjecak{width=0.8\linewidth}{eve-zamka}
+\caption{Evin prozor: izbor mete i zamka. Eve se predstavlja kao Bob i bira između prisluškivanja i zamjene ključeva.}
+\Description{Gore je lista uređaja Alice i Bob, dolje meta Bob i izabrano prisluškivanje i izmjena.}
+\label{fig:eve}
+\end{figure}
+
+Svaki presretnuti paket Eve može zadržati, izmijeniti, zamijeniti, odbaciti ili ponoviti (slika~\ref{fig:paketi}). Mrežni dio, napadač i relej su odvojeni od grafičkog interfejsa, pa se isti scenariji pokreću i u automatskim testovima.
+
+\begin{figure}[H]
+\centering
+\isjecak{width=0.99\linewidth}{eve-paketi}
+
+\smallskip
+\isjecak{width=0.86\linewidth}{eve-dugmad-1}
+
+\smallskip
+\isjecak{width=0.86\linewidth}{eve-dugmad-2}
+
+\smallskip
+\isjecak{width=0.99\linewidth}{eve-detalji}
+\caption{Presretnuti paketi sa slike~\ref{fig:ishodi}, ponuđene izmjene i detalji jednog paketa. Zeleni redovi su napadi koje je primalac odbio. Eve vidi smjer, veličinu i nonce, ali ne ime ni sadržaj dokumenta.}
+\Description{Tabela tri presretnuta paketa sa ishodima, dugmad za izmjenu šifrata, taga, noncea, omotanog ključa, potpisa, verzije i algoritma, te za odbacivanje i ponavljanje, i detalji paketa sa nečitljivim sadržajem i imenom.}
+\label{fig:paketi}
+\end{figure}
+
+\subsection{Testni programi}
+
+Ispravnost smo provjeravali na tri načina: zvaničnim test vektorima za AES i AES-GCM, poređenjem sa OpenSSL-om u oba smjera i međusobnim poređenjem verzija. Skup od 498 automatskih testova prolazi u cjelini. AES, GCM i zapis ključeva su bajt po bajt jednaki OpenSSL-ovim, a potpise i omotane ključeve, koji su slučajni, svaka strana ispravno provjerava i otvara za drugu. Program \textit{doccrypt-demo} izvodi cijeli tok sa devet napada, a \textit{doccrypt-benchmark} mjeri pojedine faze za zadate veličine i verzije.
+
+\section{Evaluacija i rezultati}
+\label{sec:rezultati}
+
+\subsection{Opis i analiza korištenih podataka}
+\label{sec:postavka}
+
+Za evaluaciju su korištene dvije grupe dokumenata, prikazane u tabeli~\ref{tab:podaci}. Prva pokriva veliki raspon veličina, a druga ponavlja veličine iz srodnih radova kako bi rezultati bili uporedivi.
+
+\begin{table}[H]
+\caption{Karakteristike korištenih skupova podataka.}
+\label{tab:podaci}
+\begin{tabular}{@{}L{3.6cm}L{4.2cm}lr@{}}
+\toprule
+\textbf{Skup} & \textbf{Veličine dokumenta} & \textbf{RSA ključ} & \textbf{Ponavljanja} \\
+\midrule
+Rast po veličini & 1~KiB, 1, 10 i 100~MiB, 1~GiB & 3072 & 5$^{*}$ \\
+Rast po dužini ključa & 1~KiB & 2048--8192 & 9 \\
+Veličine iz~\cite{ahialey2025} & 251, 504, 751 i 1004~MB & 3072 & 9 \\
+Poruka iz~\cite{sinha2026} & 1~KiB & 2048 & 9 \\
+\bottomrule
+\multicolumn{4}{@{}l@{}}{\footnotesize $^{*}$ Osnovna verzija je iznad 1~MiB mjerena jednom, a za 1~GiB nije mjerena.}
+\end{tabular}
+\end{table}
+
+Svi dokumenti su nizovi slučajnih bajtova. Takav izbor ne utiče na izmjereno vrijeme, jer AES-GCM, SHA-256 i RSA za svaki ulaz iste dužine izvode isti broj koraka, bez obzira na to da li je dokument tekst, slika ili arhiva. Slučajni podaci uz to ne otkrivaju ničiji sadržaj. Raspon od 1~KiB do 1~GiB, odnosno šest redova veličine, izabran je tako da obuhvati i dokumente kod kojih preovladava RSA i one kod kojih preovladavaju AES i SHA-256. Osnovna verzija za 1~GiB nije mjerena jer bi jedna operacija trajala oko 12 minuta.
+
+Četiri veličine od 251,29 do 1003,99~MB preuzete su iz rada~\cite{ahialey2025}, koji koristi iste algoritme i istu dužinu ključa. Najbliža od njih, 503,61~MB, služi i za poređenje sa mjerenjima na 500~MB iz~\cite{murad2021}. Za kratke poruke koristi se dokument od 1~KiB i ključ RSA-2048, kao u~\cite{sinha2026}. Preuzete su samo veličine, a sadržaj je i ovdje slučajan.
+
+\subsection{Metodologija i mjerene metrike}
+
+Mjeri se vrijeme cijele enkripcije i dekripcije i vrijeme svake faze posebno: potpis, AES-GCM, omotavanje ključa i njihovi parnjaci kod primaoca. Iz vremena su izvedeni propusnost u MB/s i ubrzanje u odnosu na osnovnu verziju. Kao mjera sigurnosti bilježi se ishod svakog napada, to jest da li je paket odbijen i kojom provjerom. Kao referenca služi OpenSSL. On nema hibridnu funkciju, pa je njegovo hibridno vrijeme izmjereno za tri operacije izvedene jednu za drugom.
+
+Mjerenja su izvedena na računaru MacBook Air sa procesorom Apple M4 (četiri brza i šest štedljivih jezgara), 16~GB memorije, sistemom macOS 27.2, Pythonom 3.15.2 i prevodiocem Apple clang 21 (\textit{-O3}). Porede se četiri implementacije: osnovna, bitsliced, C i OpenSSL. Mjeri se samo kriptografija u memoriji, bez diska i mreže. Sve vrijednosti u tabelama i na grafikonima su medijane.
+
+Na trajanje mjerenja utiču i uslovi na računaru, pa su oni određeni unaprijed. Računar je bio na punjaču, sa isključenim štednim režimom, jer su vremena C verzije u štednom režimu bila oko dva puta duža. Procesoru nakon mirovanja treba vremena da dostigne punu brzinu. Odmotavanje sa ključem RSA-2048 u prvih 10~ms rada traje 1,5 do 2,5~ms, a nakon 80~ms se ustali na oko 0,75~ms, blizu vrijednosti iz tabele~\ref{tab:literatura}. Zato se prije svakog niza mjerenja ista operacija ponavlja 0,3~s bez bilježenja. Računar nema ventilator, pa se za svaku veličinu brže verzije mjere prije sporih, uz pauze za hlađenje.
+
+\subsection{Vrijeme po veličini dokumenta}
+
+Slika~\ref{fig:hibrid} i tabela~\ref{tab:hibrid} pokazuju dva režima. Za dokument od 1~KiB vrijeme određuje RSA. Osnovna i bitsliced verzija tu su jednake (17~ms), jer koriste istu funkciju \textit{pow}, a za manje od 128 blokova i isti AES. C je brži sedam puta. Za veće dokumente preovladavaju AES-GCM i SHA-256, pa vrijeme raste približno srazmjerno veličini, a razmak između krivih pokazuje koliko se verzije razlikuju u konstanti iz odjeljka~\ref{sec:slozenost}. Tačnost te srazmjernosti provjerava odjeljak~\ref{sec:provjera}. Za 100~MiB osnovna verzija treba 67~s, bitsliced 1,91~s, a C 57~ms.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{hibrid}
+\caption{Vrijeme hibridne enkripcije i dekripcije po veličini dokumenta, RSA-3072. Obje ose su logaritamske; linija je medijana, a traka raspon p10--p90.}
+\Description{Dva linijska grafikona. Osnovna verzija raste od 17 milisekundi za 1 KiB do 67 sekundi za 100 MiB. Bitsliced verzija je za 1 GiB na 27 do 30 sekundi. C verzija i OpenSSL su za 1 GiB ispod jedne sekunde i kod enkripcije su od 100 MiB blizu.}
+\label{fig:hibrid}
+\end{figure}
+
+C verzija je pri enkripciji 100~MiB samo 1,3 puta sporija od OpenSSL-a (57 prema 43~ms), iako je njen AES-GCM sporiji 4,6 puta. Objašnjenje je u jednačini~\eqref{eq:tenc}. Kod nas potpis (33~ms) i AES-GCM (53~ms) idu istovremeno, dok se u referentnom mjerenju 32~ms potpisa i 11~ms AES-GCM-a sabiraju. Mala razlika je, dakle, posljedica preklapanja, a ne jednako brze šifre. Kod dekripcije preklapanja nema i C verzija je dva puta sporija od OpenSSL-a (87 prema 43~ms).
+
+Bitsliced verzija na 1~MiB pokazuje isti efekat. Enkripcija traje 26~ms, a dekripcija 42~ms, jer se kod nje na 25~ms AES-GCM-a dodaje 16~ms odmotavanja ključa. Već na 10~MiB razlika je mala, jer AES-GCM traje višestruko duže od svega ostalog.
+
+\begin{table}[H]
+\caption{Medijana vremena hibridne enkripcije\,/\,dekripcije, RSA-3072. Ubrzanje je omjer osnovne i C verzije pri enkripciji.}
+\label{tab:hibrid}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Veličina} & \textbf{Osnovna} & \textbf{Bitsliced} & \textbf{C} & \textbf{OpenSSL} & \textbf{Ubrzanje C} \\
+\midrule
+1~KiB & 17,7\,/\,17,3~ms & 17,4\,/\,17,3~ms & 2,53\,/\,2,51~ms & 0,96\,/\,0,92~ms & 7$\times$ \\
+1~MiB & 685\,/\,685~ms & 26,5\,/\,41,8~ms & 3,54\,/\,5,92~ms & 1,36\,/\,1,35~ms & 193$\times$ \\
+10~MiB & 6,73\,/\,6,74~s & 177\,/\,184~ms & 7,49\,/\,11,8~ms & 5,06\,/\,5,01~ms & 898$\times$ \\
+100~MiB & 67,5\,/\,67,5~s & 1,91\,/\,1,82~s & 57,0\,/\,86,8~ms & 43,3\,/\,43,0~ms & 1184$\times$ \\
+1~GiB & nije mjereno & 27,1\,/\,29,5~s & 0,61\,/\,0,91~s & 0,44\,/\,0,45~s & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Vrijeme po fazama}
+
+Na slici~\ref{fig:faze} faze se ponašaju na tri načina. Omotavanje i odmotavanje ne zavise od dokumenta, jer uvijek obrađuju 32 bajta ključa. Potpis i provjera počinju kao RSA operacije, a za velike dokumente ih određuje SHA-256, koji je u svim verzijama isti kod iz biblioteke \textit{hashlib}, pa se krive spajaju. Verzije se za redove veličine razlikuju samo u AES-GCM-u: za 1~GiB bitsliced treba 21,4~s, C 0,54~s, a OpenSSL 0,12~s. Preostalu razliku od četiri do pet puta pripisujemo posebnim instrukcijama procesora za AES, koje OpenSSL koristi, a naš kod namjerno ne.
+
+Tabela~\ref{tab:faze} daje vrijednosti za 1~MiB. Zbir hibridne enkripcije i dekripcije je u odnosu na osnovnu verziju manji 20 puta u bitsliced i 145 puta u C verziji. Rasipanje je do 100~MiB malo, a za 1~GiB je veće. Raspon p10--p90 AES-GCM dekripcije je tada 0,54--0,76~s u C verziji. Kod OpenSSL-a je 0,12--0,34~s, sa medijanom od 0,27~s, iako cijela dekripcija, koja tu fazu sadrži, uz provjeru od 0,33~s traje samo 0,45~s. Tu pojedinačnu vrijednost zato ne koristimo za zaključke, a uzrok nismo utvrdili.
+
+Iz iste tabele vidi se i kako se usko grlo pomjera sa ubrzanjem. Pri dekripciji dokumenta od 1~MiB u osnovnoj verziji AES-GCM čini oko 98\,\% zbira faza. U C verziji njegov udio pada na 55\,\%, a odmotavanje ključa raste na 37\,\%. Kod OpenSSL-a odnos je obrnut: AES-GCM čini 8\,\%, a odmotavanje 68\,\%. Dalje ubrzavanje AES-a zato na dokumentima ove veličine donosi sve manje.
+
+Mjerenja po fazama omogućavaju i provjeru jednačina~\eqref{eq:tenc} i~\eqref{eq:tdec}. U C verziji one za 1~MiB predviđaju 3,5~ms enkripcije i 6,0~ms dekripcije, a izmjereno je 3,5 i 5,9~ms. Za 100~MiB predviđaju 53 i 85~ms, a izmjereno je 57 i 87~ms. Jednačine su ipak samo aproksimacije. Enkripcija je sporija od predviđanja jer potpis i AES-GCM dijele jezgra i memoriju, što jednačina zanemaruje. Razlika raste sa dokumentom: za 1~GiB je predviđeno 541~ms, a izmjereno 610~ms.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{faze}
+\caption{Vrijeme pojedinih faza po veličini dokumenta, RSA-3072, sa zajedničkom logaritamskom osom vremena. Gore su faze pošiljaoca, dolje primaoca.}
+\Description{Šest malih grafikona. Omotavanje i odmotavanje su vodoravne linije. Potpis i provjera se za velike dokumente spajaju u jednu krivu. Kod AES-GCM enkripcije i dekripcije četiri krive ostaju razdvojene za redove veličine.}
+\label{fig:faze}
+\end{figure}
+
+\begin{table}[H]
+\caption{Medijana vremena po fazama za dokument od 1~MiB, RSA-3072.}
+\label{tab:faze}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Faza} & \textbf{Osnovna} & \textbf{Bitsliced} & \textbf{C} & \textbf{OpenSSL} \\
+\midrule
+Generisanje ključa & 1,09~s & 396~ms & 83,6~ms & 60,6~ms \\
+RSA-PSS potpis & 15,7~ms & 16,1~ms & 2,52~ms & 1,22~ms \\
+AES-256-GCM enkripcija & 663~ms & 25,0~ms & 3,30~ms & 0,11~ms \\
+RSA-OAEP omotavanje & 0,27~ms & 0,27~ms & 0,19~ms & 0,02~ms \\
+RSA-OAEP odmotavanje & 15,7~ms & 16,4~ms & 2,22~ms & 0,92~ms \\
+AES-256-GCM dekripcija & 666~ms & 24,7~ms & 3,28~ms & 0,11~ms \\
+RSA-PSS provjera & 0,61~ms & 0,61~ms & 0,49~ms & 0,32~ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Provjera složenosti}
+\label{sec:provjera}
+
+Linearnost po veličini dokumenta provjeravamo na AES-GCM enkripciji, kroz dva prelaza. Od 10 do 100~MiB vrijeme bi se trebalo povećati deset puta. Kod osnovne verzije raste 10,2 puta, kod bitsliced 10,5, a kod OpenSSL-a 10,1. Kod C verzije rast je sporiji (8,3), jer na manjem dokumentu pokretanje niti još čini vidljiv dio vremena.
+
+Od 100~MiB do 1~GiB podaci rastu 10,24 puta. C verzija raste isto toliko, 10,2 puta (sa 52,8 na 541~ms), a OpenSSL 10,7 puta. Bitsliced verzija raste 12,6 puta (sa 1,70 na 21,4~s), dakle brže od linearnog. Njenih pet uzastopnih mjerenja za 1~GiB redom traje sve duže, od 19,6 do 22,4~s. To upućuje na zagrijavanje računara, jer jedino ona minutama opterećuje sva jezgra, ali temperaturu i takt nismo mjerili, pa je to pretpostavka.
+
+Za rast po veličini ključa izmjerili smo RSA operacije sa modulima od 2048 do 8192 bita (slika~\ref{fig:rsa}). Eksponent $\alpha$ u modelu $T \sim k^{\alpha}$, izračunat iz krajnjih tačaka, za privatnu operaciju je 2,81 u Pythonu i 2,72 u C-u, a za javnu 1,88 i 2,08. Vrijednosti su blizu teorijskih 3 i 2. Kod privatne operacije su nešto manje, što je očekivano: u jednačini~\eqref{eq:modexp} članovi nižeg reda i stalni troškovi više opterećuju male ključeve. Prelazak sa 3072 na 4096 bita praktično udvostručuje cijenu potpisa.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{slozenost-rsa}
+\caption{Vrijeme RSA operacija po veličini modula i teorijski nagibi, povučeni kroz prvu tačku svake verzije. Medijana devet mjerenja, logaritamske ose.}
+\Description{Dva grafikona. Privatna operacija raste od 5,6 do 275 milisekundi u osnovnoj i od 0,8 do 34,5 milisekundi u C verziji, malo sporije od kubnog nagiba. Javna operacija raste od 0,13 do 1,7 i od 0,08 do 1,5 milisekundi, približno kvadratno.}
+\label{fig:rsa}
+\end{figure}
+
+\subsection{Otpornost na napade}
+\label{sec:napadi}
+
+Tabela~\ref{tab:napadi} prikazuje ishode napada iz aplikacije. Svaka izmjena paketa je odbijena prije nego što je dokument sačuvan. Greška se, prema očekivanju, javlja u onoj provjeri koja štiti izmijenjeno polje. Dva reda zaslužuju pažnju. Odbacivanje paketa nije moguće spriječiti kriptografijom, ali ga pošiljalac primijeti jer ne dobije potvrdu. Zamjena ključeva uspijeva u potpunosti ako korisnici potvrde otiske bez poređenja: Eve tada čita svaki dokument i prosljeđuje ga pod svojim potpisom, a nijedna strana ne vidi grešku.
+
+Eve nije jedini mogući napadač. Potpis pokriva dokument i, u aplikaciji, ime fajla, ali ne i primaoca. Bob zato dokument koji je dobio od Alice može ponovo šifrovati Carolinim ključem i priložiti originalni Alicin potpis. Provjerili smo da ga \textit{decrypt\_document\_hybrid} prihvata kao ispravan Alicin dokument. Isto uspijeva i u aplikaciji ako Bob izmijenjenim programom Carol pošalje Alicin javni ključ: Carol vidi pravi Alicin otisak, a prijem ne traži dokaz da druga strana ima odgovarajući privatni ključ. Bob time ne može promijeniti sadržaj, ali Carol pogrešno zaključuje da je dokument Alice namijenila njoj.
+
+\begin{table}[H]
+\caption{Ishodi napada koje Eve izvodi na vezi između dva uređaja.}
+\label{tab:napadi}
+\begin{tabular}{@{}L{5.6cm}L{4.2cm}L{3.0cm}@{}}
+\toprule
+\textbf{Napad} & \textbf{Provjera koja ga otkriva} & \textbf{Ishod} \\
+\midrule
+Izmjena šifrata, taga ili noncea & GCM tag & odbijeno \\
+Izmjena omotanog ključa & OAEP & odbijeno, ista poruka \\
+Izmjena potpisa & RSA-PSS & odbijeno \\
+Druga verzija ili nepoznat algoritam & struktura paketa & odbijeno \\
+Dokument sa Evinim potpisom & RSA-PSS & odbijeno \\
+Paket namijenjen drugom primaocu & OAEP & odbijeno, ista poruka \\
+Ponavljanje ispravnog paketa & evidencija primljenih paketa & odbijeno \\
+Odbacivanje paketa & izostanak potvrde & vidljivo pošiljaocu \\
+Zamjena ključeva, otisci upoređeni & korisnik & veza se prekida \\
+Zamjena ključeva, bez poređenja & nijedna & \textbf{napad uspijeva} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Poređenje sa literaturom}
+
+Najuporediviji su rezultati Ahialeya i saradnika~\cite{ahialey2025} za RSA-3072 i AES-256-GCM, jer koriste iste veličine ključeva i navode tačna vremena. C verzija je na njihovim veličinama brža 5,1 do 6,1 puta pri enkripciji i 3,3 do 3,9 puta pri dekripciji (slika~\ref{fig:literatura}). Pri tome naš postupak sadrži jednu RSA operaciju više, zbog potpisa. Manja prednost kod dekripcije ima isti uzrok kao ranije, a to je SHA-256 koji čeka provjeru taga.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{literatura}
+\caption{Poređenje sa vremenima iz rada~\cite{ahialey2025} za iste veličine podataka. Mjereno je na različitim računarima.}
+\Description{Stupčasti grafikon za četiri veličine. Enkripcija: 0,71, 1,72, 2,35 i 3,42 sekunde u radu prema 0,14, 0,28, 0,42 i 0,59 kod nas. Dekripcija: 0,71, 1,63, 2,23 i 2,81 prema 0,21, 0,42, 0,63 i 0,85.}
+\label{fig:literatura}
+\end{figure}
+
+Za druga dva rada poređenje je u tabeli~\ref{tab:literatura}. Murad i Rahouma~\cite{murad2021} za jednostruki AES-RSA i 500~MB navode 3,77 i 3,50~s, što je 13,4 odnosno 8,3 puta više od naših vremena za neznatno veći dokument, ali ne navode veličinu ključeva ni način rada AES-a. Kod kratkih poruka~\cite{sinha2026} razliku gotovo u potpunosti čine RSA operacije.
+
+\begin{table}[H]
+\caption{Poređenje sa radovima~\cite{murad2021} i~\cite{sinha2026}. DocCrypt je C verzija, medijana devet mjerenja.}
+\label{tab:literatura}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+\textbf{Izvor i postavka} & \textbf{Operacija} & \textbf{Objavljeno} & \textbf{DocCrypt} \\
+\midrule
+Murad i Rahouma, AES-RSA, & enkripcija & 3,768~s & 0,282~s \\
+500~MB (naše 503,61~MB) & dekripcija & 3,502~s & 0,421~s \\
+\addlinespace
+Sinha i sar., RSA-2048, & AES-GCM enkripcija & 0,1~ms & 0,03~ms \\
+poruka od 1~KB (naše 1~KiB) & OAEP omotavanje & 5~ms & 0,08~ms \\
+ & OAEP odmotavanje & 50~ms & 0,79~ms \\
+ & PSS potpis & 10~ms & 0,79~ms \\
+ & PSS provjera & 2~ms & 0,08~ms \\
+ & cijelo slanje\,/\,prijem & 15\,/\,52~ms & 0,91\,/\,0,90~ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Ove omjere ne treba čitati kao prednost našeg algoritma. Oba rada sa velikim fajlovima koriste prenosive računare sa Intel i7 procesorom i 8~GB memorije, a u radu~\cite{ahialey2025} to je i7-6600U. Koliko dijela razlike pripada procesoru, ne možemo izmjeriti. Pouzdanije je poređenje sa OpenSSL-om na istom računaru, prema kojem je naš AES-GCM pri enkripciji četiri do šest puta sporiji za dokumente od 10~MiB naviše. Iz poređenja sa literaturom zaključujemo samo da je cijeli postupak upotrebljivo brz.
+
+\section{Diskusija}
+\label{sec:diskusija}
+
+Na RQ1 rezultati daju jasan odgovor. Složenost je u sve tri verzije ista, $O(n + k^3)$, a za 100~MiB njihova vremena su 67~s, 1,91~s i 57~ms. Najveći dio razlike dolazi iz mjesta na kojem se izvršava unutrašnja petlja. Bitslicing pokazuje da se veliki dio ubrzanja može dobiti i bez napuštanja Pythona, ako se podaci preurede tako da jedna operacija interpretera obrađuje hiljade blokova. Dobitak je ograničen dijelom koji u toj verziji nije preuređen, a to je GHASH. Srodni radovi porede algoritme u jednoj implementaciji~\cite{murad2021,ahialey2025}. Naši rezultati upućuju na to da takav redoslijed može zavisiti i od implementacije, jer je razlika između naših verzija istog algoritma veća od razlika između njihovih algoritama.
+
+Odgovor na RQ2 zavisi od veličine dokumenta. Za kratke dokumente odlučuje privatna RSA operacija, što se slaže sa mjerenjima na porukama od 1~KB~\cite{sinha2026}. Za velike odlučuju dva linearna prolaza, AES-GCM i SHA-256. U C verziji za 100~MiB AES-GCM traje 53, a potpis 33~ms. Prema jednačini~\eqref{eq:tenc} bi zato i neograničeno brz AES enkripciju ubrzao najviše 1,7 puta, jer je donja granica tada SHA-256. Na velikim dokumentima RSA operacije traju nekoliko milisekundi, pa zamjena RSA eliptičkim krivim kod nas ne bi donijela uštedu kakvu navode Ahialey i saradnici~\cite{ahialey2025}. Izmjereni rast odgovara izvedenim složenostima i po dužini ključa i po veličini dokumenta. Izuzetak je bitsliced verzija, koja između 100~MiB i 1~GiB raste brže od linearnog, što pripisujemo uslovima mjerenja, a ne algoritmu.
+
+Za RQ3 nalaz je da su sve ispitane izmjene paketa otkrivene i da svako polje štiti barem jedna od četiri provjere. Izvan njihovog dometa ostaju dvije stvari. Prva je kome je dokument namijenjen: ispravan potpis dokazuje ko je dokument potpisao, ali ne i kome ga je poslao, pa ga primalac može proslijediti kao da je pošiljalac to uradio sam. Druga je čiji je javni ključ. Aplikacija to rješava poređenjem otisaka naglas, pa sigurnost cijelog sistema zavisi od koraka koji korisnik može preskočiti. Slanje se ne dozvoljava bez potvrde, ali aplikacija ne može znati da li je poređenje stvarno obavljeno.
+
+\subsection{Ograničenja}
+\label{sec:ogranicenja}
+
+Nijedna verzija ne radi u konstantnom vremenu. T-tabele se čitaju na mjestima koja zavise od ključa, što je poznat izvor napada preko keš memorije, pa implementacija nije namijenjena stvarnoj upotrebi. Stepenovanje preskače množenje kada je prozor jednak nuli, pa vrijeme zavisi i od eksponenta. Maskiranje ulaza to ublažava, ali ne uklanja. Bitsliced tok ključa nema takvih čitanja, ali ih ista verzija ima u GHASH-u i pri šifrovanju pojedinačnih blokova. Potpis u paketu nije šifrovan, sa posljedicom opisanom u odjeljku~\ref{sec:teorija}. Sistem nema ni unaprijednu tajnost (engl. \emph{forward secrecy}): ko naknadno dođe do privatnog ključa primaoca, može otvoriti sve ranije snimljene pakete.
+
+Potpisani podaci ne sadrže identitet primaoca, pa je moguće prosljeđivanje opisano u odjeljku~\ref{sec:napadi}.
+
+Mjerenja su izvedena na jednom računaru i sa malim brojem ponavljanja za najveće dokumente, a osnovna verzija je iznad 1~MiB mjerena samo jednom. Zaključci o redovima veličine time nisu ugroženi, ali razlike od nekoliko procenata ne treba tumačiti. Apsolutna vremena vrijede za ovaj računar i za rad na punjaču, jer su u štednom režimu približno udvostručena. Aplikacija nije ispitana sa korisnicima, pa ne znamo koliko pažljivo bi oni otiske zaista poredili.
+
+\section{Zaključak i moguća proširenja}
+
+Isti hibridni protokol implementirali smo tri puta i pokazali da složenost $O(n + k^3)$ dobro predviđa kako vrijeme raste, ali ne i koliko iznosi. Odstupila je samo bitsliced verzija na 1~GiB. Za 100~MiB razlika između verzija iste složenosti je gotovo 1200 puta. Vlastiti C kod pri enkripciji 100~MiB zaostaje za OpenSSL-om samo 1,3 puta zahvaljujući istovremenom potpisivanju, a pri dekripciji dva puta, jer se u našem dizajnu potpis provjerava tek nakon taga, bez preklapanja. Napadi iz aplikacije pokazuju da su ispitane izmjene paketa otkrivene. Preostale slabe tačke su uspostavljanje povjerenja u javni ključ i potpis koji ne govori kome je dokument namijenjen.
+
+Analiza neposredno ukazuje na tri proširenja. Posebna putanja za javni eksponent u C kodu svela bi 57 množenja na 17. Bitsliced GHASH uklonio bi usko grlo druge verzije. Obrada dokumenta u dijelovima ograničila bi potrošnju memorije, ali traži novi format paketa, jer bi svaki dio morao imati vlastiti tag. Na nivou protokola najvažniji korak je uključivanje identiteta primaoca, na primjer otiska njegovog javnog ključa, u potpisane podatke, čime bi prosljeđivanje bilo otkriveno. Slijede šifrovanje potpisa i razmjena ključeva na eliptičkim krivim radi unaprijedne tajnosti, a na nivou aplikacije poređenje otisaka skeniranjem QR koda.
+
+\section*{Izjava o korištenju alata umjetne inteligencije}
+
+Modeli Claude Opus 4.8 i Claude Opus 5.5 (Anthropic), kroz alat Claude Code, korišteni su kao pomoć pri pisanju i testiranju koda, izradi aplikacije i dokumentacije. Model Claude Opus 5.6 korišten je za pisanje teksta ovog rada, izradu grafikona i snimaka ekrana, dodatno mjerenje po veličini ključa, te pronalaženje izvora za algoritme i provjeru bibliografskih podataka u DOI registru. Istim modelom rad je na kraju revidiran: provjereni su brojevi prema sirovim podacima, ponovljena su sva mjerenja pod kontrolisanim uslovima i ispitano je prosljeđivanje potpisanog dokumenta. Brojčani rezultati za naše verzije i OpenSSL potiču iz mjerenja u direktoriju \textbf{docs/benchmark/} repozitorija, a rezultati drugih autora iz njihovih radova. Za sadržaj rada, tačnost referenci i rezultate odgovorni su autori.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{literatura}
+
+\end{document}
