@@ -21,7 +21,7 @@ bajt-identične rezultate, a razlikuju se po brzini. Biblioteka `cryptography`
 | Testovi (`tests/`) | ✅ 498 testova, svi prolaze |
 | Benchmark i izvještaji (`benchmark/`, `reports/`) | ✅ `doccrypt-benchmark`: šest faza i hibrid po veličini, sve verzije + OpenSSL, CSV, izvještaj, grafikoni |
 | Desktop aplikacija (`doccrypt-app`) | ✅ Početni prozor, prozori uređaja i napadača (Eve) unutar jedne aplikacije, slanje između računara, provjera otisaka ključeva |
-| Pisani rad (`izvjestaj/`) | ✅ Napisan (LaTeX, ACM šablon `acmart`), za pregled autora |
+| Pisani rad (`izvjestaj/`) | ✅ Urađeno — rad i PDF (LaTeX, ACM šablon `acmart`) |
 
 Detaljan spisak urađenog i preostalog posla: [`TODO/README.md`](TODO/README.md).
 Pisani rad o implementaciji i rezultatima: [`izvjestaj/AdiDrakovac_RijadOkeric.tex`](izvjestaj/AdiDrakovac_RijadOkeric.tex).
@@ -950,9 +950,10 @@ doccrypt/
 
 ## Sljedeći koraci
 
-1. ~~**Desktop aplikacija**~~ — urađeno: `doccrypt-app` (vidi
-   [Desktop aplikacija](#desktop-aplikacija-doccrypt-app)). Ostaje prikaz
-   benchmark rezultata u aplikaciji.
-2. **Analiza rezultata** za predaju: ispravnost algoritma, efikasnost po fazama i
-   veličinama ulaza, kvalitet koda i jasnoća grafikona. Piše se kao rad u
-   `izvjestaj/` (LaTeX, `AdiDrakovac_RijadOkeric.tex`).
+Desktop aplikacija i pisani rad sa analizom rezultata su urađeni. Preostalo je:
+
+1. Statičke provjere (`ruff`, `mypy`) i testovi na više Python verzija.
+2. Primjeri/fixture fajlovi bez stvarnih ključeva i osjetljivih podataka.
+3. Politika za logove i izvještaje.
+4. *(Opcionalno)* Binarni format paketa i prikaz benchmark rezultata u samoj
+   aplikaciji.

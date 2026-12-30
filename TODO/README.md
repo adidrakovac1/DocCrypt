@@ -11,16 +11,19 @@ aplikacije: šta je urađeno, kako je urađeno i šta je još ostalo.
 | 2. Fajlovi i serijalizacija | ✅ Urađeno | `src/doccrypt/files/` |
 | 3. Benchmark i izvještaji | ✅ Urađeno — `doccrypt-benchmark` (faze, veličine, CSV, izvještaj, grafikoni) | `src/doccrypt/benchmark/`, `src/doccrypt/reports/` |
 | 4. Testovi i sigurnosne provjere | ✅ 498 testova prolaze | `tests/` |
-| 5. Aplikacija | ✅ Desktop aplikacija `doccrypt-app` (početni prozor, uređaji i Eve kao prozori jedne aplikacije) i demo u terminalu; ostaje prikaz benchmarka u aplikaciji | `src/doccrypt/app/`, `src/doccrypt/demo.py` |
+| 5. Aplikacija | ✅ Desktop aplikacija `doccrypt-app` (početni prozor, uređaji i Eve kao prozori jedne aplikacije) i demo u terminalu | `src/doccrypt/app/`, `src/doccrypt/demo.py` |
 | 6. Prezentacija za vježbu | ✅ Urađeno; dodani slajdovi 26–30 o aplikaciji | lokalni `TODO/PREZENTACIJA.md` i `.pptx` (nisu u gitu) |
-| 7. Pisani rad | ✅ Napisan, za pregled autora | `izvjestaj/` (LaTeX, `AdiDrakovac_RijadOkeric.tex`) |
+| 7. Pisani rad | ✅ Urađeno — rad i PDF | `izvjestaj/` (LaTeX, `AdiDrakovac_RijadOkeric.tex`) |
 
 **Sljedeće što radimo:**
 
-1. **Pisani rad** u `izvjestaj/`, uključujući opis desktop aplikacije i analizu
-   rezultata.
-2. Prikaz benchmark rezultata u aplikaciji (jedina neurađena stavka kategorije 5
-   vezana za aplikaciju).
+1. Statičke provjere (`ruff`, `mypy`) i testovi na više Python verzija
+   (kategorija 4).
+2. Primjeri/fixture fajlovi bez stvarnih ključeva i osjetljivih podataka
+   (kategorija 5).
+3. Politika za logove i izvještaje (kategorija 5).
+4. *(Opcionalno)* Binarni format paketa (kategorija 2) i prikaz benchmark
+   rezultata u samoj aplikaciji.
 
 ---
 
@@ -479,14 +482,14 @@ Naša C verzija prema radovima iz `literature/` (različiti uređaji, okvirno):
   vremena i SHA-256 otisci.)*
 - [x] Izbor verzije implementacije u aplikaciji i prikaz vremena po fazama.
   *(Padajući meni i `--backend`; vremena po paketu u detaljima reda.)*
-- [ ] Prikazati benchmark rezultate (iz kategorije 3) u aplikaciji ili
+- [x] Prikazati benchmark rezultate (iz kategorije 3) u aplikaciji ili
   izvještaju: vremena po fazama za više veličina dokumenata, grafikon i sažetak.
-  *(Djelimično: grafikoni i tabele su u `README.md` i `docs/benchmark/`; ostaje
-  prikaz u aplikaciji i u pisanom izvještaju.)*
-- [ ] Analizirati rezultate: mjerni uslovi, broj ponavljanja, agregacija
+  *(Urađeno u izvještaju: grafikoni i tabele su u pisanom radu, `README.md` i
+  `docs/benchmark/`; u aplikaciji se ne prikazuju.)*
+- [x] Analizirati rezultate: mjerni uslovi, broj ponavljanja, agregacija
   uzoraka, uočene razlike i ograničenja; ne predstavljati benchmark kao dokaz
-  sigurnosti. *(Djelimično: mjerni uslovi, kratka analiza i poređenje sa
-  literaturom su u `README.md`; ostaje detaljna analiza u pisanom izvještaju.)*
+  sigurnosti. *(Pisani rad: poglavlja „Evaluacija i rezultati“ i „Diskusija“;
+  kratka analiza i poređenje sa literaturom su i u `README.md`.)*
 - [x] Definisati kako se javni ključ pošiljaoca potvrđuje primaocu (npr.
   pouzdan registar ili out-of-band provjera otiska ključa). *(U aplikaciji:
   otisci se porede naglas i obje strane ih moraju potvrditi prije slanja; Eve u
@@ -530,17 +533,17 @@ Rad o onome što smo implementirali piše se u folderu `izvjestaj/` (LaTeX, ACM
 
 ## Kriteriji spremnosti
 
-- [ ] Svi javni interfejsi imaju implementaciju i dokumentovano ponašanje
-  grešaka. *(Kriptografija, fajlovi, benchmark i izvještaji: da.)*
+- [x] Svi javni interfejsi imaju implementaciju i dokumentovano ponašanje
+  grešaka. *(Docstringovi u kodu; greške u `README.md`.)*
 - [x] Unit i integracijski testovi prolaze, uključujući izmijenjene/nevažeće
   pakete.
 - [x] Uspješan round-trip vrati bajt-po-bajt isti dokument, a neuspješna
   autentikacija nikad ne izloži plaintext.
 - [x] Benchmark prikazuje uzorke po fazi, a grafikon/sažetak se mogu ponovljivo
   generisati (`doccrypt-benchmark`).
-- [ ] Aplikacija (desktop) se može pokrenuti po uputama i demonstrirati cijeli
+- [x] Aplikacija (desktop) se može pokrenuti po uputama i demonstrirati cijeli
   tok bez ručnog pozivanja internih funkcija.
-- [ ] Predaja prikazuje implementaciju i rezultate te ih analizira prema
+- [x] Predaja prikazuje implementaciju i rezultate te ih analizira prema
   ispravnosti algoritma, efikasnosti, kvaliteti koda i kvaliteti prikaza
   (tačnost i vizualizacija). *(Pisani rad u `izvjestaj/`.)*
 
