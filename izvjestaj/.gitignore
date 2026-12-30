@@ -8,5 +8,7 @@
 *.synctex.gz
 *.toc
 *.pdf
-!sampleteaser.pdf
+!AdiDrakovac_RijadOkeric.pdf
+sample-base.bib
+sample-franklin.png
 !slike/*.pdf

@@ -908,7 +908,6 @@ doccrypt/
 │       ├── plots.py        # grafikoni (PNG + vektorski PDF)
 │       └── literature.py   # rezultati iz radova i grafikoni poređenja
 ├── literature/             # radovi sa kojima poredimo rezultate (Murad i Rahouma, Ahialey et al., Sinha)
-├── upustva-za-pisanje/     # upute za laboratorijske vježbe i izvještaj
 ├── izvjestaj/              # pisani rad (LaTeX, ACM šablon acmart)
 │   ├── AdiDrakovac_RijadOkeric.tex # tekst rada
 │   ├── literatura.bib      # literatura (BibTeX)
@@ -934,7 +933,7 @@ doccrypt/
 
 Ne ide u git (`.gitignore`): `.venv/`, `demo-out/` (fajlovi i izvještaji dema i
 mjerenja), `*.egg-info/`, `build/`, izgrađena C ekstenzija (`*.so`, `*.pyd`) i
-materijal za prezentaciju (`*.pptx`, `TODO/PREZENTACIJA.md`), te pomoćni fajlovi i PDF prevođenja rada u `izvjestaj/`
+materijal za prezentaciju (`*.pptx`, `TODO/PREZENTACIJA.md`), upute za pisanje rada (`upustva-za-pisanje/`), te pomoćni fajlovi prevođenja rada u `izvjestaj/`
 (vlastiti `izvjestaj/.gitignore`).
 
 ## Sigurnost i ograničenja

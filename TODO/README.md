@@ -521,12 +521,12 @@ Rad o onome što smo implementirali piše se u folderu `izvjestaj/` (LaTeX, ACM
 šablon `acmart`, format `acmsmall`).
 
 - [x] Šablon postavljen: `AdiDrakovac_RijadOkeric.tex`, `acmart.cls`,
-  `ACM-Reference-Format.bst`, `sample-base.bib`.
+  `ACM-Reference-Format.bst`.
 - [ ] Tekst rada: protokol, tri verzije implementacije, testovi i sigurnosne
   provjere, rezultati mjerenja (grafikoni iz `docs/benchmark/`) i poređenje sa
   literaturom.
 - [ ] Literatura u `.bib` fajlu (umjesto primjera iz šablona).
-- Pomoćni fajlovi prevođenja i PDF nisu u gitu (`izvjestaj/.gitignore`).
+- Pomoćni fajlovi prevođenja nisu u gitu, a finalni PDF jeste (`izvjestaj/.gitignore`).
 
 ## Kriteriji spremnosti
 
