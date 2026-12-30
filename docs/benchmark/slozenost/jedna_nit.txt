@@ -1,0 +1,3 @@
+C AES-GCM enkripcija, 1 GiB, 5 mjerenja, na punjaču, lowpowermode 0 [s]
+DOCCRYPT_WORKERS=1 (jedna nit): 3.487 3.460 3.445 3.435 3.449  medijana 3.449
+bez ograničenja (10 niti):      0.543 0.533 0.557 0.556 0.540  medijana 0.543

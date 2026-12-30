@@ -1,36 +1,36 @@
 DocCrypt — simulacija slanja dokumenta
 
 ▸ 1. Generisanje RSA-3072 ključeva
-  ✓ Alice (pošiljalac)       357 ms
-  ✓ Bob (primalac)           154 ms
-  ✓ Eve (napadač)            167 ms
+  ✓ Alice (pošiljalac)       191 ms
+  ✓ Bob (primalac)            88 ms
+  ✓ Eve (napadač)             89 ms
   ✓ Bobov privatni ključ sačuvan šifrovan lozinkom i ponovo učitan
 
 ▸ 2. Lažni dokument
-  ✓ dokument.bin: 1.0 MiB, SHA-256 d8f16f11313180fd…
+  ✓ dokument.bin: 1.0 MiB, SHA-256 74ed0144380e8641…
 
 ▸ 3. Alice potpisuje, šifruje i šalje paket Bobu
-  ✓ Enkripcija (potpis + AES-GCM + RSA-OAEP)       7.25 ms
-  ✓ Zapis paketa (Base64 + JSON + disk)            3.46 ms
-  ✓ Ukupno slanje                                 10.71 ms
+  ✓ Enkripcija (potpis + AES-GCM + RSA-OAEP)       3.80 ms
+  ✓ Zapis paketa (Base64 + JSON + disk)            2.54 ms
+  ✓ Ukupno slanje                                  6.34 ms
     paket.json: 1.3 MiB
     wrapped key 384 B, nonce 12 B, tag 16 B, potpis 384 B
 
 ▸ 4. Bob prima i provjerava paket
-  ✓ Učitavanje paketa (disk + JSON + Base64)       3.13 ms
-  ✓ Dekripcija (RSA-OAEP + AES-GCM + potpis)      12.08 ms
-  ✓ Zapis dokumenta                                0.68 ms
-  ✓ Ukupno prijem                                 15.89 ms
-  ✓ primljeno.bin: SHA-256 d8f16f11313180fd… identičan originalu
+  ✓ Učitavanje paketa (disk + JSON + Base64)       1.57 ms
+  ✓ Dekripcija (RSA-OAEP + AES-GCM + potpis)       6.25 ms
+  ✓ Zapis dokumenta                                1.03 ms
+  ✓ Ukupno prijem                                  8.84 ms
+  ✓ primljeno.bin: SHA-256 74ed0144380e8641… identičan originalu
 
 ▸ 5. Poređenje: tri verzije naše implementacije i biblioteka
-  ✓ Osnovna    enkripcija   1319.00 ms, dekripcija   1348.94 ms
+  ✓ Osnovna    enkripcija    681.21 ms, dekripcija    683.30 ms
     osnovna (čisti Python, T-tabele, 1 proces)
-  ✓ Bitsliced  enkripcija     35.66 ms, dekripcija     68.54 ms
+  ✓ Bitsliced  enkripcija     27.61 ms, dekripcija     42.69 ms
     bitsliced + paralelno (čisti Python)
-  ✓ C          enkripcija      7.07 ms, dekripcija     12.12 ms
+  ✓ C          enkripcija      3.74 ms, dekripcija      6.25 ms
     vlastiti C kod (AES-GCM, Montgomery modexp)
-  ✓ Biblioteka enkripcija     2.799 ms, dekripcija     3.765 ms, RSA-3072 ključ 384 ms
+  ✓ Biblioteka enkripcija     1.482 ms, dekripcija     1.977 ms, RSA-3072 ključ 64 ms
   ✓ Biblioteka dešifruje i provjerava paket naše implementacije
 
 ▸ 6. Napadi — svaki mora biti odbijen bez izlaznog fajla
@@ -54,21 +54,22 @@ DocCrypt — simulacija slanja dokumenta
     SignatureVerificationError: document signature is not valid for the given sender key
 
 ▸ Vremena za dokument od 1.0 MiB (verzija 'c')
-    Enkripcija                          7.25 ms
-    Dekripcija                         12.08 ms
-    Kriptografija ukupno               19.34 ms
-    Fajlovi (zapis + učitavanje)        7.27 ms
-    Slanje + prijem ukupno             26.60 ms
-    Propusnost (slanje + prijem)       37.6 MiB/s
+    Enkripcija                          3.80 ms
+    Dekripcija                          6.25 ms
+    Kriptografija ukupno               10.06 ms
+    Fajlovi (zapis + učitavanje)        5.13 ms
+    Slanje + prijem ukupno             15.19 ms
+    Propusnost (slanje + prijem)       65.9 MiB/s
 
 ▸ Poređenje verzija (ista kriptografija, isti ključevi i dokument)
     Faza                        Osnovna    Bitsliced            C   Biblioteka
-    Enkripcija               1319.00 ms     35.66 ms      7.07 ms     2.799 ms
-    Dekripcija               1348.94 ms     68.54 ms     12.12 ms     3.765 ms
-    Kriptografija ukupno     2667.95 ms    104.19 ms     19.18 ms     6.564 ms
-    Ubrzanje vs. osnovna           1.0×        25.6×       139.1×         406×
+    Enkripcija                681.21 ms     27.61 ms      3.74 ms     1.482 ms
+    Dekripcija                683.30 ms     42.69 ms      6.25 ms     1.977 ms
+    Kriptografija ukupno     1364.52 ms     70.30 ms      9.99 ms     3.458 ms
+    Ubrzanje vs. osnovna           1.0×        19.4×       136.6×         395×
+    Izvještaj sačuvan: demo-out/results/rezultat-20261230-181239.txt
 
 ▸ Rezultat
   ✓ Ispravan paket prihvaćen, svi napadi odbijeni.
 
-Fajlovi simulacije su u: demo-out/demo-save
+Fajlovi simulacije su u: demo-out

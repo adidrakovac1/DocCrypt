@@ -1,0 +1,5 @@
+RSA-3072, medijana u ms (30 mjerenja)
+C: c^d mod n 11.00; jedna CRT polovina 1.36; omjer 8.07; javni eksponent 0.182
+Python pow: c^d mod n 56.65; jedna CRT polovina 7.54; omjer 7.52; javni eksponent 0.264
+1 MiB, jedan proces, medijana u ms (9 mjerenja)
+AES-CTR T-tabele 615.0; AES-CTR bitsliced 44.4; GHASH 48.1; GHASH tabele 0.31

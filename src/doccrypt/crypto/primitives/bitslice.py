@@ -9,7 +9,7 @@ most of its time on Python-level table lookups. Bitslicing turns this around:
 * Every AES step is then a fixed sequence of XOR/AND operations on planes. Each
   such operation is a single Python integer operation that processes all ``n``
   blocks at once in C.
-* SubBytes uses the 113-gate S-box circuit of Boyar and Peralta ("A depth-16
+* SubBytes uses the 132-gate S-box circuit of Boyar and Peralta ("A depth-16
   circuit for the AES S-box", 2011); ShiftRows is only a renaming of planes;
   MixColumns and AddRoundKey are XORs.
 

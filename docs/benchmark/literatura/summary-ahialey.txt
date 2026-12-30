@@ -1,104 +1,103 @@
-DocCrypt benchmark: hibridni tok po fazama
-Datum i vrijeme: 2026-12-13 21:59:00
-Sistem: Darwin 27.2.0 (arm64), 10 jezgara, Python 3.15.2
+DocCrypt benchmark: hibridni tok po fazama (docs/benchmark/mjerenja.py)
+Datum i vrijeme: 2026-12-30 18:06:44
+Sistem: Darwin 27.2.0 (arm64), 10 jezgara, Python 3.15.3
 RSA-3072, 9 mjerenja po fazi (osnovna verzija iznad 1 MiB: 1 mjerenje)
-Verzije: 3. C (vlastiti C kod (AES-GCM, Montgomery modexp))
-Biblioteka (OpenSSL): isključena (--no-reference)
+Biblioteka (OpenSSL): hibrid = AES-GCM + OAEP + PSS redom
 
 Za svaku veličinu: prva tabela je medijana, druga raspon p10–p90 (n = broj mjerenja).
 
 Dokument 251,29 MB (251290000 B), RSA-3072 — medijana (3. C n=9)
 Faza                                3. C
 ----------------------------------------
-RSA-PSS potpis                  161,6 ms
-AES-256-GCM enkripcija          275,8 ms
-RSA-OAEP omotavanje              0,51 ms
-RSA-OAEP odmotavanje             6,35 ms
-AES-256-GCM dekripcija          280,8 ms
-RSA-PSS provjera                158,1 ms
-Hibridna enkripcija             263,9 ms
-Hibridna dekripcija             372,7 ms
+RSA-PSS potpis                   77,0 ms
+AES-256-GCM enkripcija          123,5 ms
+RSA-OAEP omotavanje              0,19 ms
+RSA-OAEP odmotavanje             2,42 ms
+AES-256-GCM dekripcija          125,3 ms
+RSA-PSS provjera                 81,5 ms
+Hibridna enkripcija             139,6 ms
+Hibridna dekripcija             208,2 ms
 
 Dokument 251,29 MB (251290000 B), RSA-3072 — p10–p90
 Faza                                          3. C
 --------------------------------------------------
-RSA-PSS potpis                 161,5 ms – 170,4 ms
-AES-256-GCM enkripcija         245,7 ms – 288,5 ms
-RSA-OAEP omotavanje              0,51 ms – 0,55 ms
-RSA-OAEP odmotavanje             5,36 ms – 6,60 ms
-AES-256-GCM dekripcija         272,9 ms – 296,3 ms
-RSA-PSS provjera               156,3 ms – 160,6 ms
-Hibridna enkripcija            189,5 ms – 301,4 ms
-Hibridna dekripcija            327,4 ms – 454,3 ms
+RSA-PSS potpis                   76,5 ms – 77,4 ms
+AES-256-GCM enkripcija         121,8 ms – 151,8 ms
+RSA-OAEP omotavanje              0,19 ms – 0,20 ms
+RSA-OAEP odmotavanje             2,37 ms – 2,46 ms
+AES-256-GCM dekripcija         123,6 ms – 126,4 ms
+RSA-PSS provjera                 81,1 ms – 81,8 ms
+Hibridna enkripcija            134,4 ms – 142,1 ms
+Hibridna dekripcija            206,2 ms – 210,7 ms
 
 Dokument 503,61 MB (503610000 B), RSA-3072 — medijana (3. C n=9)
 Faza                                3. C
 ----------------------------------------
-RSA-PSS potpis                  320,0 ms
-AES-256-GCM enkripcija          532,4 ms
-RSA-OAEP omotavanje              0,51 ms
-RSA-OAEP odmotavanje             5,34 ms
-AES-256-GCM dekripcija          531,2 ms
-RSA-PSS provjera                314,0 ms
-Hibridna enkripcija             585,4 ms
-Hibridna dekripcija             708,8 ms
+RSA-PSS potpis                  151,5 ms
+AES-256-GCM enkripcija          251,8 ms
+RSA-OAEP omotavanje              0,22 ms
+RSA-OAEP odmotavanje             2,38 ms
+AES-256-GCM dekripcija          253,8 ms
+RSA-PSS provjera                162,6 ms
+Hibridna enkripcija             282,1 ms
+Hibridna dekripcija             421,3 ms
 
 Dokument 503,61 MB (503610000 B), RSA-3072 — p10–p90
 Faza                                          3. C
 --------------------------------------------------
-RSA-PSS potpis                 316,6 ms – 329,9 ms
-AES-256-GCM enkripcija         351,8 ms – 562,9 ms
-RSA-OAEP omotavanje              0,50 ms – 0,52 ms
-RSA-OAEP odmotavanje             5,19 ms – 6,33 ms
-AES-256-GCM dekripcija         515,4 ms – 548,3 ms
-RSA-PSS provjera               313,7 ms – 318,3 ms
-Hibridna enkripcija            577,4 ms – 600,2 ms
-Hibridna dekripcija            701,8 ms – 817,4 ms
+RSA-PSS potpis                 151,4 ms – 152,6 ms
+AES-256-GCM enkripcija         249,9 ms – 260,7 ms
+RSA-OAEP omotavanje              0,19 ms – 0,24 ms
+RSA-OAEP odmotavanje             2,37 ms – 2,40 ms
+AES-256-GCM dekripcija         249,6 ms – 254,8 ms
+RSA-PSS provjera               161,9 ms – 163,1 ms
+Hibridna enkripcija            274,9 ms – 288,1 ms
+Hibridna dekripcija            419,5 ms – 428,5 ms
 
 Dokument 751,04 MB (751040000 B), RSA-3072 — medijana (3. C n=9)
 Faza                                3. C
 ----------------------------------------
-RSA-PSS potpis                  472,1 ms
-AES-256-GCM enkripcija          803,5 ms
-RSA-OAEP omotavanje              0,52 ms
-RSA-OAEP odmotavanje             6,34 ms
-AES-256-GCM dekripcija          877,0 ms
-RSA-PSS provjera                470,0 ms
-Hibridna enkripcija             883,5 ms
-Hibridna dekripcija               1,17 s
+RSA-PSS potpis                  224,7 ms
+AES-256-GCM enkripcija          370,6 ms
+RSA-OAEP omotavanje              0,22 ms
+RSA-OAEP odmotavanje             2,41 ms
+AES-256-GCM dekripcija          383,5 ms
+RSA-PSS provjera                242,4 ms
+Hibridna enkripcija             423,9 ms
+Hibridna dekripcija             626,1 ms
 
 Dokument 751,04 MB (751040000 B), RSA-3072 — p10–p90
 Faza                                          3. C
 --------------------------------------------------
-RSA-PSS potpis                 471,9 ms – 488,1 ms
-AES-256-GCM enkripcija         780,1 ms – 912,8 ms
-RSA-OAEP omotavanje              0,51 ms – 0,68 ms
-RSA-OAEP odmotavanje             5,38 ms – 6,44 ms
-AES-256-GCM dekripcija           832,6 ms – 1,12 s
-RSA-PSS provjera               467,7 ms – 496,0 ms
-Hibridna enkripcija            857,4 ms – 905,1 ms
-Hibridna dekripcija                1,10 s – 1,25 s
+RSA-PSS potpis                 224,4 ms – 225,5 ms
+AES-256-GCM enkripcija         365,4 ms – 375,0 ms
+RSA-OAEP omotavanje              0,22 ms – 0,23 ms
+RSA-OAEP odmotavanje             2,37 ms – 2,52 ms
+AES-256-GCM dekripcija         377,8 ms – 390,0 ms
+RSA-PSS provjera               241,2 ms – 242,9 ms
+Hibridna enkripcija            412,3 ms – 437,4 ms
+Hibridna dekripcija            624,5 ms – 647,4 ms
 
 Dokument 1003,99 MB (1003990000 B), RSA-3072 — medijana (3. C n=9)
 Faza                                3. C
 ----------------------------------------
-RSA-PSS potpis                  630,8 ms
-AES-256-GCM enkripcija            1,15 s
-RSA-OAEP omotavanje              0,52 ms
-RSA-OAEP odmotavanje             5,36 ms
-AES-256-GCM dekripcija            1,14 s
-RSA-PSS provjera                625,9 ms
-Hibridna enkripcija               1,14 s
-Hibridna dekripcija               1,40 s
+RSA-PSS potpis                  300,2 ms
+AES-256-GCM enkripcija          504,9 ms
+RSA-OAEP omotavanje              0,21 ms
+RSA-OAEP odmotavanje             2,39 ms
+AES-256-GCM dekripcija          521,3 ms
+RSA-PSS provjera                324,1 ms
+Hibridna enkripcija             589,0 ms
+Hibridna dekripcija             855,0 ms
 
 Dokument 1003,99 MB (1003990000 B), RSA-3072 — p10–p90
 Faza                                          3. C
 --------------------------------------------------
-RSA-PSS potpis                 630,4 ms – 643,2 ms
-AES-256-GCM enkripcija             1,10 s – 1,73 s
-RSA-OAEP omotavanje              0,51 ms – 0,68 ms
-RSA-OAEP odmotavanje             5,26 ms – 6,38 ms
-AES-256-GCM dekripcija             1,11 s – 1,51 s
-RSA-PSS provjera               625,8 ms – 629,7 ms
-Hibridna enkripcija                1,11 s – 1,15 s
-Hibridna dekripcija                1,39 s – 1,50 s
+RSA-PSS potpis                 299,4 ms – 302,5 ms
+AES-256-GCM enkripcija         491,9 ms – 515,3 ms
+RSA-OAEP omotavanje              0,21 ms – 0,22 ms
+RSA-OAEP odmotavanje             2,35 ms – 2,44 ms
+AES-256-GCM dekripcija         507,8 ms – 542,0 ms
+RSA-PSS provjera               323,6 ms – 324,7 ms
+Hibridna enkripcija            566,7 ms – 603,7 ms
+Hibridna dekripcija            845,4 ms – 873,1 ms

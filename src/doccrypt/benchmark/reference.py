@@ -16,7 +16,7 @@ import os
 from typing import Any
 
 from doccrypt.benchmark.models import KEYGEN_PHASE, REFERENCE, BenchmarkResult
-from doccrypt.benchmark.runner import measure_phase
+from doccrypt.benchmark.runner import measure_phase, warm_up
 from doccrypt.crypto.keys import export_key_pem
 from doccrypt.crypto.primitives.rsa import PUBLIC_EXPONENT, RSAPrivateKey
 
@@ -65,6 +65,7 @@ def benchmark_document(
     sender = _load(lib, sender_private_key)
     recipient_pub, sender_pub = recipient.public_key(), sender.public_key()
     key, nonce = os.urandom(32), os.urandom(12)
+    warm_up(lambda: sender.sign(document, pss, sha256))
 
     signature, sign = measure_phase(
         "sign", lambda: sender.sign(document, pss, sha256), iterations=iterations)

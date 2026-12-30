@@ -1,138 +1,137 @@
-DocCrypt benchmark: hibridni tok po fazama
-Datum i vrijeme: 2026-12-13 20:53:18
-Sistem: Darwin 27.2.0 (arm64), 10 jezgara, Python 3.15.2
-RSA-3072, 3 mjerenja po fazi (osnovna verzija iznad 1 MiB: 1 mjerenje)
-Verzije: 1. Osnovna (osnovna (čisti Python, T-tabele, 1 proces)), 2. Bitsliced (bitsliced + paralelno (čisti Python)), 3. C (vlastiti C kod (AES-GCM, Montgomery modexp))
-Biblioteka (OpenSSL): referenca; hibrid = AES-GCM + OAEP + PSS redom
+DocCrypt benchmark: hibridni tok po fazama (docs/benchmark/mjerenja.py)
+Datum i vrijeme: 2026-12-30 18:01:24
+Sistem: Darwin 27.2.0 (arm64), 10 jezgara, Python 3.15.3
+RSA-3072, 5 mjerenja po fazi (osnovna verzija iznad 1 MiB: 1 mjerenje)
+Biblioteka (OpenSSL): hibrid = AES-GCM + OAEP + PSS redom
 
 Za svaku veličinu: prva tabela je medijana, druga raspon p10–p90 (n = broj mjerenja).
 
-Generisanje ključa (RSA-3072, ne zavisi od veličine dokumenta) — medijana (1. Osnovna n=3, 2. Bitsliced n=3, 3. C n=3, Biblioteka (OpenSSL) n=3)
+Generisanje ključa (RSA-3072, ne zavisi od veličine dokumenta) — medijana (1. Osnovna n=5, 2. Bitsliced n=5, 3. C n=5, Biblioteka (OpenSSL) n=5)
 Faza                                  1. Osnovna          2. Bitsliced                  3. C  Biblioteka (OpenSSL)
 ------------------------------------------------------------------------------------------------------------------
-Generisanje RSA ključa                    1,18 s              658,3 ms              154,0 ms               84,1 ms
+Generisanje RSA ključa                    1,09 s              396,1 ms               83,6 ms               60,6 ms
 
 Generisanje ključa (RSA-3072, ne zavisi od veličine dokumenta) — p10–p90
 Faza                                    1. Osnovna            2. Bitsliced                    3. C    Biblioteka (OpenSSL)
 --------------------------------------------------------------------------------------------------------------------------
-Generisanje RSA ključa           799,3 ms – 2,32 s     655,6 ms – 733,5 ms     127,2 ms – 166,7 ms      71,5 ms – 236,7 ms
+Generisanje RSA ključa           304,7 ms – 1,30 s     380,0 ms – 424,3 ms      79,0 ms – 130,8 ms      31,4 ms – 117,5 ms
 
-Dokument 1 KiB (1024 B), RSA-3072 — medijana (1. Osnovna n=3, 2. Bitsliced n=3, 3. C n=3, Biblioteka (OpenSSL) n=3)
+Dokument 1 KiB (1024 B), RSA-3072 — medijana (1. Osnovna n=5, 2. Bitsliced n=5, 3. C n=5, Biblioteka (OpenSSL) n=5)
 Faza                                  1. Osnovna          2. Bitsliced                  3. C  Biblioteka (OpenSSL)
 ------------------------------------------------------------------------------------------------------------------
-RSA-PSS potpis                           32,0 ms               32,0 ms               4,59 ms               1,83 ms
-AES-256-GCM enkripcija                   2,79 ms               2,76 ms               55,8 µs                4,7 µs
-RSA-OAEP omotavanje                      0,52 ms               0,52 ms               0,37 ms               43,0 µs
-RSA-OAEP odmotavanje                     31,3 ms               31,2 ms               4,57 ms               1,81 ms
-AES-256-GCM dekripcija                   2,78 ms               2,75 ms               50,6 µs                3,0 µs
-RSA-PSS provjera                         0,53 ms               0,53 ms               0,37 ms               44,3 µs
-Hibridna enkripcija                      35,2 ms               35,3 ms               4,99 ms               1,87 ms
-Hibridna dekripcija                      34,8 ms               34,7 ms               4,97 ms               1,86 ms
+RSA-PSS potpis                           15,9 ms               15,6 ms               2,26 ms               0,93 ms
+AES-256-GCM enkripcija                   1,43 ms               1,42 ms               28,2 µs                1,3 µs
+RSA-OAEP omotavanje                      0,26 ms               0,27 ms               0,18 ms               19,1 µs
+RSA-OAEP odmotavanje                     15,7 ms               15,9 ms               2,31 ms               0,93 ms
+AES-256-GCM dekripcija                   1,38 ms               1,43 ms               26,5 µs                1,2 µs
+RSA-PSS provjera                         0,27 ms               0,27 ms               0,18 ms               22,1 µs
+Hibridna enkripcija                      17,7 ms               17,4 ms               2,53 ms               0,96 ms
+Hibridna dekripcija                      17,3 ms               17,3 ms               2,51 ms               0,92 ms
 
 Dokument 1 KiB (1024 B), RSA-3072 — p10–p90
 Faza                                    1. Osnovna            2. Bitsliced                    3. C    Biblioteka (OpenSSL)
 --------------------------------------------------------------------------------------------------------------------------
-RSA-PSS potpis                   31,9 ms – 32,0 ms       31,9 ms – 32,1 ms       4,55 ms – 4,79 ms       1,83 ms – 2,77 ms
-AES-256-GCM enkripcija           2,76 ms – 3,02 ms       2,76 ms – 2,85 ms       51,0 µs – 76,4 µs        3,1 µs – 25,6 µs
-RSA-OAEP omotavanje              0,52 ms – 0,54 ms       0,52 ms – 0,53 ms       0,37 ms – 0,38 ms       40,9 µs – 79,2 µs
-RSA-OAEP odmotavanje             31,3 ms – 31,4 ms       31,2 ms – 31,4 ms       4,52 ms – 4,58 ms       1,81 ms – 2,36 ms
-AES-256-GCM dekripcija           2,78 ms – 2,87 ms       2,73 ms – 2,82 ms       49,9 µs – 56,5 µs         2,4 µs – 6,4 µs
-RSA-PSS provjera                 0,53 ms – 0,56 ms       0,53 ms – 0,54 ms       0,37 ms – 0,37 ms       43,1 µs – 70,6 µs
-Hibridna enkripcija              35,2 ms – 35,4 ms       35,3 ms – 35,5 ms       4,96 ms – 4,99 ms       1,86 ms – 1,89 ms
-Hibridna dekripcija              34,6 ms – 35,0 ms       34,6 ms – 34,8 ms       4,95 ms – 5,01 ms       1,86 ms – 1,87 ms
+RSA-PSS potpis                   15,8 ms – 16,0 ms       15,5 ms – 15,6 ms       2,20 ms – 2,33 ms       0,93 ms – 0,94 ms
+AES-256-GCM enkripcija           1,42 ms – 1,51 ms       1,41 ms – 1,45 ms       26,2 µs – 62,2 µs        1,0 µs – 0,79 ms
+RSA-OAEP omotavanje              0,25 ms – 0,27 ms       0,26 ms – 0,28 ms       0,17 ms – 0,21 ms       18,8 µs – 50,8 µs
+RSA-OAEP odmotavanje             15,6 ms – 15,7 ms       15,6 ms – 15,9 ms       2,25 ms – 2,36 ms       0,93 ms – 1,10 ms
+AES-256-GCM dekripcija           1,37 ms – 1,45 ms       1,42 ms – 1,46 ms       25,2 µs – 34,5 µs         1,1 µs – 2,5 µs
+RSA-PSS provjera                 0,25 ms – 0,27 ms       0,27 ms – 0,28 ms       0,17 ms – 0,20 ms       21,7 µs – 44,5 µs
+Hibridna enkripcija              17,4 ms – 17,8 ms       17,0 ms – 17,4 ms       2,50 ms – 2,57 ms       0,92 ms – 0,96 ms
+Hibridna dekripcija              16,8 ms – 17,4 ms       17,1 ms – 17,4 ms       2,47 ms – 2,64 ms       0,90 ms – 0,93 ms
 
-Dokument 1 MiB (1048576 B), RSA-3072 — medijana (1. Osnovna n=3, 2. Bitsliced n=3, 3. C n=3, Biblioteka (OpenSSL) n=3)
+Dokument 1 MiB (1048576 B), RSA-3072 — medijana (1. Osnovna n=5, 2. Bitsliced n=5, 3. C n=5, Biblioteka (OpenSSL) n=5)
 Faza                                  1. Osnovna          2. Bitsliced                  3. C  Biblioteka (OpenSSL)
 ------------------------------------------------------------------------------------------------------------------
-RSA-PSS potpis                           32,6 ms               36,4 ms               6,00 ms               2,55 ms
-AES-256-GCM enkripcija                    1,27 s               33,5 ms               7,61 ms               0,24 ms
-RSA-OAEP omotavanje                      0,53 ms               0,52 ms               0,37 ms               42,5 µs
-RSA-OAEP odmotavanje                     31,4 ms               31,3 ms               4,55 ms               1,82 ms
-AES-256-GCM dekripcija                    1,27 s               33,8 ms               6,41 ms               0,23 ms
-RSA-PSS provjera                         1,18 ms               1,18 ms               1,04 ms               0,70 ms
-Hibridna enkripcija                       1,30 s               37,4 ms               7,03 ms               2,73 ms
-Hibridna dekripcija                       1,30 s               81,0 ms               12,0 ms               2,73 ms
+RSA-PSS potpis                           15,7 ms               16,1 ms               2,52 ms               1,22 ms
+AES-256-GCM enkripcija                  663,0 ms               25,0 ms               3,30 ms               0,11 ms
+RSA-OAEP omotavanje                      0,27 ms               0,27 ms               0,19 ms               19,0 µs
+RSA-OAEP odmotavanje                     15,7 ms               16,4 ms               2,22 ms               0,92 ms
+AES-256-GCM dekripcija                  665,9 ms               24,7 ms               3,28 ms               0,11 ms
+RSA-PSS provjera                         0,61 ms               0,61 ms               0,49 ms               0,32 ms
+Hibridna enkripcija                     685,3 ms               26,5 ms               3,54 ms               1,36 ms
+Hibridna dekripcija                     684,9 ms               41,8 ms               5,92 ms               1,35 ms
 
 Dokument 1 MiB (1048576 B), RSA-3072 — p10–p90
 Faza                                    1. Osnovna            2. Bitsliced                    3. C    Biblioteka (OpenSSL)
 --------------------------------------------------------------------------------------------------------------------------
-RSA-PSS potpis                   32,6 ms – 32,6 ms       33,4 ms – 37,2 ms       5,95 ms – 6,12 ms       2,52 ms – 3,09 ms
-AES-256-GCM enkripcija             1,27 s – 1,28 s       32,3 ms – 34,9 ms       7,34 ms – 7,72 ms       0,23 ms – 0,25 ms
-RSA-OAEP omotavanje              0,53 ms – 0,56 ms       0,52 ms – 0,54 ms       0,37 ms – 0,39 ms       40,9 µs – 69,7 µs
-RSA-OAEP odmotavanje             31,4 ms – 31,6 ms       31,3 ms – 31,4 ms       4,54 ms – 4,59 ms       1,81 ms – 2,37 ms
-AES-256-GCM dekripcija             1,27 s – 1,28 s       32,2 ms – 39,2 ms       6,41 ms – 6,42 ms       0,23 ms – 0,24 ms
-RSA-PSS provjera                 1,18 ms – 1,21 ms       1,18 ms – 1,20 ms       1,02 ms – 1,04 ms       0,69 ms – 0,73 ms
-Hibridna enkripcija                1,30 s – 1,30 s       34,9 ms – 37,5 ms       7,01 ms – 7,03 ms       2,73 ms – 2,75 ms
-Hibridna dekripcija                1,30 s – 1,31 s       77,2 ms – 82,7 ms       12,0 ms – 12,0 ms       2,73 ms – 2,74 ms
+RSA-PSS potpis                   15,5 ms – 16,0 ms       15,9 ms – 16,1 ms       2,47 ms – 2,54 ms       1,21 ms – 1,28 ms
+AES-256-GCM enkripcija         660,4 ms – 672,9 ms       24,6 ms – 25,3 ms       3,25 ms – 3,37 ms       0,11 ms – 0,12 ms
+RSA-OAEP omotavanje              0,27 ms – 0,28 ms       0,27 ms – 0,29 ms       0,18 ms – 0,19 ms       18,8 µs – 30,4 µs
+RSA-OAEP odmotavanje             15,6 ms – 15,9 ms       16,2 ms – 16,5 ms       2,18 ms – 2,27 ms       0,91 ms – 1,12 ms
+AES-256-GCM dekripcija         665,0 ms – 676,0 ms       24,4 ms – 25,2 ms       3,18 ms – 3,37 ms       0,11 ms – 0,12 ms
+RSA-PSS provjera                 0,61 ms – 0,63 ms       0,61 ms – 0,62 ms       0,48 ms – 0,55 ms       0,32 ms – 0,34 ms
+Hibridna enkripcija            684,6 ms – 696,7 ms       25,3 ms – 27,5 ms       3,52 ms – 3,63 ms       1,32 ms – 1,55 ms
+Hibridna dekripcija            684,0 ms – 695,3 ms       41,5 ms – 42,2 ms       5,90 ms – 6,03 ms       1,33 ms – 1,37 ms
 
-Dokument 10 MiB (10485760 B), RSA-3072 — medijana (1. Osnovna n=1, 2. Bitsliced n=3, 3. C n=3, Biblioteka (OpenSSL) n=3)
+Dokument 10 MiB (10485760 B), RSA-3072 — medijana (1. Osnovna n=1, 2. Bitsliced n=5, 3. C n=5, Biblioteka (OpenSSL) n=5)
 Faza                                  1. Osnovna          2. Bitsliced                  3. C  Biblioteka (OpenSSL)
 ------------------------------------------------------------------------------------------------------------------
-RSA-PSS potpis                           38,5 ms               38,6 ms               13,5 ms               8,52 ms
-AES-256-GCM enkripcija                   12,77 s              415,0 ms               10,8 ms               2,38 ms
-RSA-OAEP omotavanje                      0,57 ms               0,76 ms               0,37 ms               43,5 µs
-RSA-OAEP odmotavanje                     31,3 ms               31,6 ms               4,69 ms               1,81 ms
-AES-256-GCM dekripcija                   12,78 s              380,8 ms               8,60 ms               2,34 ms
-RSA-PSS provjera                         7,30 ms               8,20 ms               8,03 ms               6,57 ms
-Hibridna enkripcija                      13,04 s              414,9 ms               15,8 ms               11,0 ms
-Hibridna dekripcija                      13,03 s              424,8 ms               22,4 ms               10,7 ms
+RSA-PSS potpis                           18,1 ms               18,4 ms               5,25 ms               3,90 ms
+AES-256-GCM enkripcija                    6,63 s              162,6 ms               6,35 ms               1,13 ms
+RSA-OAEP omotavanje                      0,30 ms               0,28 ms               0,18 ms               20,0 µs
+RSA-OAEP odmotavanje                     16,2 ms               16,4 ms               2,26 ms               0,93 ms
+AES-256-GCM dekripcija                    6,70 s              163,5 ms               6,97 ms               1,13 ms
+RSA-PSS provjera                         3,37 ms               3,65 ms               3,22 ms               3,12 ms
+Hibridna enkripcija                       6,73 s              176,7 ms               7,49 ms               5,06 ms
+Hibridna dekripcija                       6,74 s              183,5 ms               11,8 ms               5,01 ms
 
 Dokument 10 MiB (10485760 B), RSA-3072 — p10–p90
 Faza                                    1. Osnovna            2. Bitsliced                    3. C    Biblioteka (OpenSSL)
 --------------------------------------------------------------------------------------------------------------------------
-RSA-PSS potpis                   38,5 ms – 38,5 ms       38,5 ms – 38,7 ms       13,0 ms – 14,9 ms       8,43 ms – 9,02 ms
-AES-256-GCM enkripcija           12,77 s – 12,77 s     371,8 ms – 450,1 ms       9,60 ms – 11,6 ms       2,35 ms – 2,69 ms
-RSA-OAEP omotavanje              0,57 ms – 0,57 ms       0,73 ms – 0,81 ms       0,37 ms – 0,39 ms       41,3 µs – 87,9 µs
-RSA-OAEP odmotavanje             31,3 ms – 31,3 ms       31,4 ms – 37,5 ms       4,60 ms – 4,72 ms       1,81 ms – 2,37 ms
-AES-256-GCM dekripcija           12,78 s – 12,78 s     370,4 ms – 436,7 ms       8,33 ms – 10,2 ms       2,32 ms – 2,35 ms
-RSA-PSS provjera                 7,30 ms – 7,30 ms       8,20 ms – 9,43 ms       8,01 ms – 8,11 ms       6,57 ms – 6,61 ms
-Hibridna enkripcija              13,04 s – 13,04 s     386,8 ms – 439,4 ms       15,8 ms – 16,1 ms       11,0 ms – 11,1 ms
-Hibridna dekripcija              13,03 s – 13,03 s     422,6 ms – 496,6 ms       22,0 ms – 23,6 ms       10,7 ms – 10,8 ms
+RSA-PSS potpis                   18,1 ms – 18,1 ms       18,3 ms – 18,7 ms       5,23 ms – 5,42 ms       3,90 ms – 3,92 ms
+AES-256-GCM enkripcija             6,63 s – 6,63 s     158,4 ms – 168,1 ms       6,18 ms – 6,76 ms       1,11 ms – 1,21 ms
+RSA-OAEP omotavanje              0,30 ms – 0,30 ms       0,27 ms – 0,30 ms       0,17 ms – 0,20 ms       18,7 µs – 33,9 µs
+RSA-OAEP odmotavanje             16,2 ms – 16,2 ms       16,4 ms – 16,4 ms       2,23 ms – 2,27 ms       0,92 ms – 1,10 ms
+AES-256-GCM dekripcija             6,70 s – 6,70 s     160,9 ms – 173,1 ms       6,39 ms – 7,21 ms       1,10 ms – 1,17 ms
+RSA-PSS provjera                 3,37 ms – 3,37 ms       3,64 ms – 3,68 ms       3,22 ms – 3,28 ms       3,08 ms – 3,24 ms
+Hibridna enkripcija                6,73 s – 6,73 s     172,7 ms – 196,2 ms       7,18 ms – 7,99 ms       5,05 ms – 5,12 ms
+Hibridna dekripcija                6,74 s – 6,74 s     181,6 ms – 192,1 ms       11,7 ms – 12,2 ms       4,98 ms – 5,09 ms
 
-Dokument 100 MiB (104857600 B), RSA-3072 — medijana (1. Osnovna n=1, 2. Bitsliced n=3, 3. C n=3, Biblioteka (OpenSSL) n=3)
+Dokument 100 MiB (104857600 B), RSA-3072 — medijana (1. Osnovna n=1, 2. Bitsliced n=5, 3. C n=5, Biblioteka (OpenSSL) n=5)
 Faza                                  1. Osnovna          2. Bitsliced                  3. C  Biblioteka (OpenSSL)
 ------------------------------------------------------------------------------------------------------------------
-RSA-PSS potpis                          105,4 ms               97,2 ms               69,9 ms               67,1 ms
-AES-256-GCM enkripcija                  131,28 s                3,69 s               72,6 ms               23,6 ms
-RSA-OAEP omotavanje                      0,61 ms               0,54 ms               0,38 ms               46,1 µs
-RSA-OAEP odmotavanje                     31,3 ms               32,0 ms               4,56 ms               1,82 ms
-AES-256-GCM dekripcija                  126,84 s                3,66 s              109,9 ms               23,2 ms
-RSA-PSS provjera                         65,9 ms               65,8 ms               65,7 ms               65,3 ms
-Hibridna enkripcija                     126,22 s                3,76 s               88,0 ms               90,7 ms
-Hibridna dekripcija                     126,51 s                3,74 s              150,3 ms               90,3 ms
+RSA-PSS potpis                           46,0 ms               46,9 ms               33,2 ms               31,9 ms
+AES-256-GCM enkripcija                   67,44 s                1,70 s               52,8 ms               11,4 ms
+RSA-OAEP omotavanje                      0,31 ms               0,28 ms               0,19 ms               19,3 µs
+RSA-OAEP odmotavanje                     16,6 ms               16,4 ms               2,41 ms               0,90 ms
+AES-256-GCM dekripcija                   67,41 s                1,79 s               51,3 ms               11,3 ms
+RSA-PSS provjera                         32,9 ms               34,1 ms               31,5 ms               31,2 ms
+Hibridna enkripcija                      67,47 s                1,91 s               57,0 ms               43,3 ms
+Hibridna dekripcija                      67,50 s                1,82 s               86,8 ms               43,0 ms
 
 Dokument 100 MiB (104857600 B), RSA-3072 — p10–p90
 Faza                                    1. Osnovna            2. Bitsliced                    3. C    Biblioteka (OpenSSL)
 --------------------------------------------------------------------------------------------------------------------------
-RSA-PSS potpis                 105,4 ms – 105,4 ms       97,1 ms – 97,3 ms       69,8 ms – 79,4 ms       67,1 ms – 67,8 ms
-AES-256-GCM enkripcija         131,28 s – 131,28 s         3,64 s – 3,78 s       69,7 ms – 73,5 ms       23,6 ms – 23,7 ms
-RSA-OAEP omotavanje              0,61 ms – 0,61 ms       0,54 ms – 0,58 ms       0,37 ms – 0,40 ms       41,9 µs – 0,11 ms
-RSA-OAEP odmotavanje             31,3 ms – 31,3 ms       31,7 ms – 32,1 ms       4,56 ms – 4,57 ms       1,81 ms – 2,37 ms
-AES-256-GCM dekripcija         126,84 s – 126,84 s         3,66 s – 3,77 s      84,8 ms – 112,2 ms       23,2 ms – 23,3 ms
-RSA-PSS provjera                 65,9 ms – 65,9 ms       65,8 ms – 66,0 ms       65,6 ms – 75,4 ms       65,3 ms – 65,3 ms
-Hibridna enkripcija            126,22 s – 126,22 s         3,74 s – 3,77 s      82,6 ms – 103,1 ms       90,7 ms – 91,0 ms
-Hibridna dekripcija            126,51 s – 126,51 s         3,72 s – 3,80 s     143,1 ms – 177,8 ms       90,2 ms – 90,5 ms
+RSA-PSS potpis                   46,0 ms – 46,0 ms       46,7 ms – 47,2 ms       33,1 ms – 33,3 ms       31,8 ms – 32,0 ms
+AES-256-GCM enkripcija           67,44 s – 67,44 s         1,61 s – 1,75 s       52,6 ms – 53,5 ms       11,1 ms – 13,0 ms
+RSA-OAEP omotavanje              0,31 ms – 0,31 ms       0,27 ms – 0,32 ms       0,19 ms – 0,21 ms       18,9 µs – 42,6 µs
+RSA-OAEP odmotavanje             16,6 ms – 16,6 ms       16,3 ms – 16,5 ms       2,39 ms – 2,54 ms       0,89 ms – 1,06 ms
+AES-256-GCM dekripcija           67,41 s – 67,41 s         1,78 s – 1,80 s       50,4 ms – 52,6 ms       11,1 ms – 11,7 ms
+RSA-PSS provjera                 32,9 ms – 32,9 ms       34,0 ms – 34,9 ms       31,2 ms – 32,1 ms       31,0 ms – 31,3 ms
+Hibridna enkripcija              67,47 s – 67,47 s         1,90 s – 1,97 s       56,3 ms – 58,1 ms       43,0 ms – 43,4 ms
+Hibridna dekripcija              67,50 s – 67,50 s         1,80 s – 1,88 s       85,6 ms – 87,4 ms       42,7 ms – 43,1 ms
 
-Dokument 1 GiB (1073741824 B), RSA-3072 — medijana (2. Bitsliced n=3, 3. C n=3, Biblioteka (OpenSSL) n=3)
+Dokument 1 GiB (1073741824 B), RSA-3072 — medijana (2. Bitsliced n=5, 3. C n=5, Biblioteka (OpenSSL) n=5)
 Faza                                  1. Osnovna          2. Bitsliced                  3. C  Biblioteka (OpenSSL)
 ------------------------------------------------------------------------------------------------------------------
-RSA-PSS potpis                                 —              788,6 ms              723,0 ms              670,8 ms
-AES-256-GCM enkripcija                         —               44,06 s                1,14 s              233,8 ms
-RSA-OAEP omotavanje                            —               0,53 ms               0,51 ms               48,5 µs
-RSA-OAEP odmotavanje                           —               31,6 ms               6,17 ms               1,81 ms
-AES-256-GCM dekripcija                         —               43,58 s                1,14 s              230,1 ms
-RSA-PSS provjera                               —              750,8 ms              668,7 ms              668,9 ms
-Hibridna enkripcija                            —               47,81 s                1,20 s              904,2 ms
-Hibridna dekripcija                            —               44,02 s                1,49 s              901,1 ms
+RSA-PSS potpis                                 —              334,0 ms              320,7 ms              319,6 ms
+AES-256-GCM enkripcija                         —               21,36 s              540,5 ms              122,1 ms
+RSA-OAEP omotavanje                            —               0,30 ms               0,20 ms               21,7 µs
+RSA-OAEP odmotavanje                           —               17,3 ms               2,40 ms               0,94 ms
+AES-256-GCM dekripcija                         —               22,27 s              579,4 ms              268,8 ms
+RSA-PSS provjera                               —              351,5 ms              348,1 ms              327,6 ms
+Hibridna enkripcija                            —               27,06 s              610,4 ms              444,8 ms
+Hibridna dekripcija                            —               29,55 s              913,0 ms              445,8 ms
 
 Dokument 1 GiB (1073741824 B), RSA-3072 — p10–p90
 Faza                                    1. Osnovna            2. Bitsliced                    3. C    Biblioteka (OpenSSL)
 --------------------------------------------------------------------------------------------------------------------------
-RSA-PSS potpis                                   —       718,3 ms – 1,02 s       694,2 ms – 4,51 s     670,3 ms – 675,0 ms
-AES-256-GCM enkripcija                           —       43,36 s – 44,22 s         1,12 s – 1,19 s     233,7 ms – 235,8 ms
-RSA-OAEP omotavanje                              —       0,52 ms – 11,0 ms       0,51 ms – 0,56 ms       43,2 µs – 0,16 ms
-RSA-OAEP odmotavanje                             —       31,5 ms – 32,1 ms       6,16 ms – 6,22 ms       1,81 ms – 2,39 ms
-AES-256-GCM dekripcija                           —       43,31 s – 43,65 s         1,12 s – 1,19 s     230,0 ms – 230,3 ms
-RSA-PSS provjera                                 —       685,2 ms – 1,20 s     660,0 ms – 676,9 ms     668,6 ms – 669,1 ms
-Hibridna enkripcija                              —       43,95 s – 51,37 s         1,10 s – 1,21 s     903,1 ms – 904,3 ms
-Hibridna dekripcija                              —       43,39 s – 44,98 s         1,49 s – 1,75 s     900,4 ms – 901,5 ms
+RSA-PSS potpis                                   —     333,9 ms – 334,5 ms     320,4 ms – 327,3 ms     319,2 ms – 320,4 ms
+AES-256-GCM enkripcija                           —       19,95 s – 22,10 s     528,4 ms – 650,6 ms     121,7 ms – 164,5 ms
+RSA-OAEP omotavanje                              —       0,29 ms – 2,89 ms       0,19 ms – 0,22 ms       21,1 µs – 56,1 µs
+RSA-OAEP odmotavanje                             —       17,1 ms – 19,6 ms       2,39 ms – 2,41 ms       0,93 ms – 1,19 ms
+AES-256-GCM dekripcija                           —       22,15 s – 23,21 s     543,2 ms – 761,7 ms     124,6 ms – 335,5 ms
+RSA-PSS provjera                                 —     348,2 ms – 365,6 ms     346,5 ms – 378,0 ms     321,5 ms – 346,4 ms
+Hibridna enkripcija                              —       25,87 s – 30,21 s     589,9 ms – 628,9 ms     443,6 ms – 445,8 ms
+Hibridna dekripcija                              —       26,82 s – 33,05 s     891,3 ms – 916,9 ms     444,0 ms – 462,1 ms

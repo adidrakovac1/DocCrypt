@@ -1,0 +1,19 @@
+# Na punjacu, Low Power Mode iskljucen (2026-12-30); dva pokretanja zagrijavanje.py
+RSA-2048 odmotavanje, C; 15 nizova, prije svakog 1 s mirovanja
+   0-5    ms: medijana 1.45 ms (n=43)
+   5-10   ms: medijana 1.52 ms (n=44)
+  10-20   ms: medijana 1.10 ms (n=103)
+  20-40   ms: medijana 1.12 ms (n=255)
+  40-80   ms: medijana 0.84 ms (n=683)
+  80-160  ms: medijana 0.74 ms (n=1603)
+ 160-300  ms: medijana 0.75 ms (n=2777)
+ 300-600  ms: medijana 0.76 ms (n=5874)
+RSA-2048 odmotavanje, C; 15 nizova, prije svakog 1 s mirovanja
+   0-5    ms: medijana 2.53 ms (n=31)
+   5-10   ms: medijana 2.11 ms (n=36)
+  10-20   ms: medijana 1.75 ms (n=86)
+  20-40   ms: medijana 1.20 ms (n=235)
+  40-80   ms: medijana 0.86 ms (n=670)
+  80-160  ms: medijana 0.74 ms (n=1608)
+ 160-300  ms: medijana 0.75 ms (n=2766)
+ 300-600  ms: medijana 0.76 ms (n=5906)

@@ -1,32 +1,31 @@
-DocCrypt benchmark: hibridni tok po fazama
-Datum i vrijeme: 2026-12-13 21:17:28
-Sistem: Darwin 27.2.0 (arm64), 10 jezgara, Python 3.15.2
+DocCrypt benchmark: hibridni tok po fazama (docs/benchmark/mjerenja.py)
+Datum i vrijeme: 2026-12-30 18:06:50
+Sistem: Darwin 27.2.0 (arm64), 10 jezgara, Python 3.15.3
 RSA-2048, 9 mjerenja po fazi (osnovna verzija iznad 1 MiB: 1 mjerenje)
-Verzije: 3. C (vlastiti C kod (AES-GCM, Montgomery modexp))
-Biblioteka (OpenSSL): isključena (--no-reference)
+Biblioteka (OpenSSL): hibrid = AES-GCM + OAEP + PSS redom
 
 Za svaku veličinu: prva tabela je medijana, druga raspon p10–p90 (n = broj mjerenja).
 
 Dokument 1 KiB (1024 B), RSA-2048 — medijana (3. C n=9)
 Faza                                3. C
 ----------------------------------------
-RSA-PSS potpis                   2,13 ms
-AES-256-GCM enkripcija           67,8 µs
-RSA-OAEP omotavanje              0,19 ms
-RSA-OAEP odmotavanje             1,77 ms
-AES-256-GCM dekripcija           58,2 µs
-RSA-PSS provjera                 0,19 ms
-Hibridna enkripcija              1,73 ms
-Hibridna dekripcija              1,74 ms
+RSA-PSS potpis                   0,79 ms
+AES-256-GCM enkripcija           24,6 µs
+RSA-OAEP omotavanje              82,2 µs
+RSA-OAEP odmotavanje             0,79 ms
+AES-256-GCM dekripcija           25,0 µs
+RSA-PSS provjera                 82,2 µs
+Hibridna enkripcija              0,91 ms
+Hibridna dekripcija              0,90 ms
 
 Dokument 1 KiB (1024 B), RSA-2048 — p10–p90
 Faza                                          3. C
 --------------------------------------------------
-RSA-PSS potpis                   2,10 ms – 2,22 ms
-AES-256-GCM enkripcija           66,7 µs – 96,6 µs
-RSA-OAEP omotavanje              0,18 ms – 0,22 ms
-RSA-OAEP odmotavanje             1,75 ms – 1,80 ms
-AES-256-GCM dekripcija           55,5 µs – 68,7 µs
-RSA-PSS provjera                 0,18 ms – 0,20 ms
-Hibridna enkripcija              1,70 ms – 2,03 ms
-Hibridna dekripcija              1,72 ms – 1,74 ms
+RSA-PSS potpis                   0,78 ms – 0,79 ms
+AES-256-GCM enkripcija           24,3 µs – 32,3 µs
+RSA-OAEP omotavanje              81,8 µs – 85,0 µs
+RSA-OAEP odmotavanje             0,78 ms – 0,80 ms
+AES-256-GCM dekripcija           24,9 µs – 29,0 µs
+RSA-PSS provjera                 82,0 µs – 84,1 µs
+Hibridna enkripcija              0,90 ms – 0,92 ms
+Hibridna dekripcija              0,90 ms – 0,91 ms

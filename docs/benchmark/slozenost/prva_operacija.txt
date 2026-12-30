@@ -1,0 +1,5 @@
+# Racunar na punjacu, Low Power Mode iskljucen (2026-12-30)
+1KiB prvo sign {'sign': 1.42, 'rsa_unwrap': 1.11, 'hybrid_encrypt': 1.09}
+1KiB prvo rsa_unwrap {'rsa_unwrap': 2.08, 'sign': 1.33, 'hybrid_encrypt': 1.27}
+1KiB prvo hybrid_encrypt {'hybrid_encrypt': 2.41, 'sign': 1.21, 'rsa_unwrap': 1.1}
+1MiB nakon bitsliced {'sign': 2.7, 'aes_encrypt': 3.37, 'rsa_wrap': 0.19, 'rsa_unwrap': 2.38, 'aes_decrypt': 3.31, 'verify': 0.53, 'hybrid_encrypt': 3.67, 'hybrid_decrypt': 6.18}

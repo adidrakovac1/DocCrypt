@@ -60,6 +60,19 @@ def measure_phase(
     return result, PhaseTiming(phase, tuple(samples))
 
 
+def warm_up(operation: Callable[[], object], seconds: float = 0.3) -> None:
+    """Repeat an operation, untimed, for at least ``seconds``.
+
+    An idle processor needs a moment to reach full speed. Without this the
+    phase that happens to be measured first looks slower than it is.
+    """
+    end = time.perf_counter() + seconds
+    while True:
+        operation()
+        if time.perf_counter() >= end:
+            return
+
+
 def benchmark_document(
     document: bytes,
     recipient_public_key: RSAPublicKey,
@@ -96,6 +109,7 @@ def benchmark_document(
     """
     _check_iterations(iterations)
     key, nonce = os.urandom(32), os.urandom(12)
+    warm_up(lambda: sign_document(document, sender_private_key))
 
     signature, sign = measure_phase(
         "sign", lambda: sign_document(document, sender_private_key), iterations=iterations)
@@ -239,4 +253,5 @@ __all__ = [
     "iterations_for",
     "measure_phase",
     "run_benchmark",
+    "warm_up",
 ]
