@@ -4,7 +4,9 @@
 %% Opcije sablona su [acmsmall,screen,anonymous,review]. Izostavljeno je samo
 %% "anonymous", da se vide autori. "review" ispisuje brojeve linija.
 %% "nonacm" izostavlja podatke o objavi (casopis, DOI, prava), jer se rad ne objavljuje.
-\documentclass[acmsmall,screen,review,nonacm,language=bosnian]{acmart}
+%% Jezik ide direktno klasi: kao globalna opcija daje laznu poruku "Unused global option".
+\PassOptionsToClass{language=bosnian}{acmart}
+\documentclass[acmsmall,screen,review,nonacm]{acmart}
 \AtBeginDocument{%
   \providecommand\BibTeX{{%
     Bib\TeX}}}
