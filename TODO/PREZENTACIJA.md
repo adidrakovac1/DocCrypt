@@ -23,7 +23,7 @@ operativnog sistema, koji se ne može napraviti čistim kodom).
 | 19 | Demo: Alice, Bob i Eve | [Slajd 19](#slajd-19--demo-alice-bob-i-eve) |
 | 20 | Demo: cijeli ispis | [Slajd 20](#slajd-20--demo-cijeli-ispis) |
 | 21 | Testovi i benchmark | [Slajd 21](#slajd-21--testovi-i-benchmark) |
-| 22 | Poređenje brzina: kriptografija za 1 MiB | [Slajd 22](#slajd-22--poređenje-brzina-kriptografija-za-1-mib) |
+| 22 | Vrijeme izvršavanja za dokument od 1 MiB | [Slajd 22](#slajd-22--vrijeme-izvršavanja-za-dokument-od-1-mib) |
 | 23 | Brzina po veličini dokumenta | [Slajd 23](#slajd-23--brzina-po-veličini-dokumenta) |
 | 24 | Poređenje sa literaturom | [Slajd 24](#slajd-24--poređenje-sa-literaturom) |
 | 25 | Zaključak | [Slajd 25](#slajd-25--zaključak-i-sljedeći-koraci) |
@@ -480,13 +480,14 @@ u README-u (odjeljak Benchmark).
 
 ---
 
-## Slajd 22 — Poređenje brzina: kriptografija za 1 MiB
+## Slajd 22 — Vrijeme izvršavanja za dokument od 1 MiB
 
 Izmjereno sa `doccrypt-benchmark --sizes 1KiB,1MiB,10MiB,100MiB,1GiB --keygen
 --repeat 3`, MacBook Air (Apple M4, 10 jezgara), Python 3.15, medijana.
 
-**Graf (log skala):** ukupno vrijeme enkripcije + dekripcije za 1 MiB i
-RSA-3072:
+**Graf (stupci, linearna skala u ms):** ukupno vrijeme enkripcije + dekripcije za
+1 MiB i RSA-3072. Stupac osnovne verzije je namjerno skraćen (oznaka prekida), da bi se
+ostali vidjeli; desno je tekst koji objašnjava šta je mjereno i svaku verziju:
 
 | Verzija | Enkripcija + dekripcija | Ubrzanje vs. osnovna |
 | --- | --- | --- |
@@ -496,7 +497,7 @@ RSA-3072:
 | Biblioteka (OpenSSL) | ~5,5 ms | ~480× |
 
 Naš C kod je ~3,5× sporiji od OpenSSL-a (RSA ~2,5×); razlika je uglavnom AES, jer
-OpenSSL koristi posebne instrukcije procesora (to piše i uz treći broj na slajdu).
+OpenSSL koristi posebne instrukcije procesora (to piše i u tekstu na slajdu).
 
 **Tabela po operacijama** (nije na slajdu, za pitanja), 1 MiB, RSA-3072:
 
