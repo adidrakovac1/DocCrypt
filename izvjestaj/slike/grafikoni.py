@@ -94,6 +94,7 @@ def hybrid(data) -> None:
     axes[0].set_ylabel("vrijeme [ms]")
     legend(fig, axes[0])
     fig.savefig(HERE / "hibrid.pdf")
+    fig.savefig(HERE / "hibrid.png", dpi=200)
 
 
 def phases(data) -> None:
@@ -113,6 +114,7 @@ def phases(data) -> None:
         ax.set_xlabel("veličina dokumenta")
     legend(fig, axes[0, 0])
     fig.savefig(HERE / "faze.pdf")
+    fig.savefig(HERE / "faze.png", dpi=200)
 
 
 def rsa_scaling() -> None:
@@ -141,6 +143,7 @@ def rsa_scaling() -> None:
     axes[0].set_ylabel("vrijeme [ms]")
     legend(fig, axes[0])
     fig.savefig(HERE / "slozenost-rsa.pdf")
+    fig.savefig(HERE / "slozenost-rsa.png", dpi=200)
 
 
 def literature() -> None:
@@ -165,6 +168,7 @@ def literature() -> None:
     axes[0].yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
     legend(fig, axes[0])
     fig.savefig(HERE / "literatura.pdf")
+    fig.savefig(HERE / "literatura.png", dpi=200)
 
 
 if __name__ == "__main__":
