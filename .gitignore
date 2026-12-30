@@ -5,7 +5,10 @@ __pycache__/
 .DS_Store
 demo-out/
 build/
+primjer/
 *.so
 *.pyd
 *.pptx
 TODO/GOVOR_PREZENTACIJA.txt
+TODO/PREZENTACIJA.md
+CLAUDE.md
